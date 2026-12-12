@@ -36,6 +36,28 @@ Conversation processing is available through the backend API. The current dashbo
 - Escalation to a human-review status when the workflow cannot safely resolve a case.
 - Merchant dashboard for order metrics, recent activity, review queue, and knowledge search.
 
+## Screenshots
+
+The following dashboard captures use demo data. Account email, customer details, addresses, and order identifiers have been redacted for public display.
+
+### Operations dashboard
+
+![CODGuard AI operations dashboard with order metrics, verification status, and risk distribution. Demo order details are redacted.](pics/readme-dashboard.png)
+
+<details>
+<summary>Order detail view</summary>
+
+![Order detail page showing verification status, risk assessment, and audit history. Customer contact details and order identifiers are redacted.](pics/readme-order-details.png)
+
+</details>
+
+<details>
+<summary>Human-review escalation view</summary>
+
+![Order detail page showing an order marked for human review. Customer contact details and order identifiers are redacted.](pics/readme-human-review.png)
+
+</details>
+
 ## Architecture
 
 ```mermaid
