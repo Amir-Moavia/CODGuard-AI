@@ -1,147 +1,301 @@
 # CODGuard AI
 
-CODGuard AI helps cash-on-delivery merchants verify orders, assess risk, answer customer questions from store knowledge, and route uncertain cases for human review.
+CODGuard AI is an AI-assisted order verification and merchant operations platform for cash-on-delivery (COD) commerce. It helps merchants review incoming orders, understand risk signals, answer customer questions from their own store content, and route uncertain cases to human review.
 
-The project includes a Node.js/Express API and a responsive React merchant dashboard. The backend owns authentication, database access, provider integrations, and business workflows; the browser communicates with the API and does not receive provider credentials.
+The project combines a Node.js and Express API with a React and TypeScript merchant dashboard. The backend owns authentication, data access, order workflows, risk assessment, and provider credentials; the browser communicates with the API and does not receive Gemini or Olostep keys.
 
-## Features
+## Problem Statement
 
-- Merchant registration, login, and JWT-protected API access.
-- Store-scoped order management, search, filtering, and pagination.
-- Order risk assessment, verification status updates, and audit history.
-- Customer conversation workflows with AI intent classification.
-- Knowledge-grounded delivery and return policy answers, with safe abstention and escalation when evidence is insufficient.
-- Store knowledge search with citations.
-- A merchant dashboard with recent orders, metrics, and human-review views.
+COD gives customers a convenient way to buy without paying upfront, but it also leaves merchants exposed to costly failed deliveries. In Pakistan and other markets where COD is common, an order may be placed with no genuine intent to receive it, or with an incorrect or unreachable phone number. When a parcel is refused or cannot be delivered, the merchant may lose money on packaging, courier charges, and staff time.
 
-The frontend exposes only actions supported by the backend. Conversation-history retrieval, crawl controls, indexed-chunk listing, and settings updates are not currently available through the API.
+Verification is often handled manually. Merchants must contact customers, resolve incomplete addresses, distinguish a legitimate question from a cancellation, and answer repeated questions about delivery, returns, and products. That work takes time, and it can be difficult to spot patterns such as repeat failed deliveries or duplicate orders while keeping legitimate customers moving through the process.
+
+## Our Solution
+
+CODGuard AI brings order review, rule-based risk signals, customer-message processing, and store knowledge into one merchant workflow. It can classify a message, apply supported order-status changes, and answer store questions only when retrieved store content supports the answer. Unclear or unsupported cases can be escalated for a merchant to review.
+
+Risk scores are decision-support signals, not proof of fraud. CODGuard AI does not guarantee that every fraudulent order will be detected or that every order will be verified automatically.
+
+## How CODGuard AI Works
+
+1. **An order is submitted.** A merchant or connected system creates an order through the authenticated orders API. This repository does not include a checkout plugin or a direct ecommerce-platform integration.
+2. **The backend assesses risk.** The order workflow validates customer and delivery details and calculates a rule-based score. Signals include an invalid or non-Pakistani phone number, an incomplete address, a high COD amount, a similar recent order, order velocity, and the customer's recorded return-to-origin (RTO) history.
+3. **A customer message is processed.** An authenticated caller submits a message for an order. The backend uses the configured language model to classify intent, including confirmation, cancellation, address clarification, and questions. English, Urdu, and Roman Urdu are supported by the classification workflow.
+4. **Store questions use retrieved evidence.** For a question, the backend searches knowledge belonging to that store. The configured model produces an answer only when the retrieved content supports it; citations are checked against the retrieved sources. If evidence is missing, invalid, or uncertain, the workflow abstains and can flag the order for human review.
+5. **The merchant reviews outcomes.** The dashboard shows order metrics, recent orders, status and risk details, and orders marked for human review. Merchants can confirm or cancel eligible orders and inspect store knowledge search results.
+
+Conversation processing is available through the backend API. The current dashboard does not submit customer messages or display persisted conversation history, and generated messages are not delivered through a live WhatsApp integration.
+
+## Key Features
+
+- Merchant registration, login, and JWT-protected, store-scoped API access.
+- Order creation, listing, search, filtering, pagination, detail views, and status updates.
+- Explainable rule-based risk levels with recorded reasons and order audit history.
+- Customer-message intent classification and supported order workflow actions.
+- Store-scoped knowledge retrieval and evidence-checked citations for supported answers.
+- Escalation to a human-review status when the workflow cannot safely resolve a case.
+- Merchant dashboard for order metrics, recent activity, review queue, and knowledge search.
 
 ## Architecture
 
-| Area | Technology |
+```mermaid
+flowchart LR
+    Merchant[Merchant] --> Dashboard[Merchant Dashboard<br/>React + TypeScript]
+    Dashboard <-->|HTTPS REST API / JWT bearer token| API[Backend API<br/>Node.js + Express]
+    OrderSource[Order or customer message<br/>submitted by an authenticated client] --> API
+
+    API --> Orders[Order Management]
+    API --> Conversations[Conversation Workflow]
+    Orders --> Risk[Rule-based Risk Assessment]
+    Orders --> DB[(MongoDB)]
+    Risk --> DB
+    Conversations --> LLM[Configured LLM<br/>Gemini by default; OpenAI supported]
+    Conversations --> Retrieval[Store-scoped Knowledge Retrieval]
+    Retrieval --> Chunks[(MongoDB Knowledge Chunks)]
+    Conversations --> Review[Human Review Status]
+    Review --> API
+
+    Ingestion[Internal Knowledge Ingestion Service] --> Crawl[Olostep Crawl API]
+    Crawl -->|Crawl pages and Retrieve content| Ingestion
+    Ingestion --> Process[Normalize, chunk, and categorize]
+    Process --> Chunks
+```
+
+The order-source node represents payloads submitted to the backend API; it does not imply a built-in checkout, ecommerce, or messaging-channel integration. Knowledge ingestion is an internal backend service and is not currently exposed as a dashboard action or public API route.
+
+## Technology Stack
+
+| Area | Technologies |
 | --- | --- |
-| Backend API | Node.js, Express, Mongoose, Zod |
+| Backend | Node.js, Express, Mongoose, Zod, JWT, bcrypt |
 | Database | MongoDB |
 | Merchant dashboard | React, TypeScript, Vite, Tailwind CSS |
-| Charts and icons | Recharts, Lucide React |
+| Frontend API and UI | Axios, Recharts, Lucide React |
+| Language models | Gemini by default; OpenAI provider is also supported |
+| Website knowledge | Olostep Crawl and Retrieve APIs, MongoDB text search |
 | Testing | Vitest, Supertest, Testing Library |
-| AI and knowledge providers | Gemini and Olostep, configured on the backend only |
+
+## Olostep Integration
+
+The backend knowledge-ingestion service uses Olostep's **Crawl** workflow to collect pages from a merchant website. It polls the crawl status, lists crawl pages, and calls **Retrieve** to obtain page content in Markdown. The backend then normalizes the Markdown, splits it into chunks, categorizes the chunks, and persists them with store ownership and source metadata in MongoDB.
+
+When a customer asks a store question, the conversation workflow searches only that store's indexed chunks. The configured language model (Gemini by default, with OpenAI also supported) is given the retrieved evidence. Supported answers must include citations that are validated against those sources; insufficient evidence results in a safe abstention and possible human-review escalation.
+
+The ingestion path is implemented as a backend service, but there is currently no public API route or dashboard control to start a crawl. No scheduled or continuous crawling is implemented. The Olostep client also contains Map and Scrape helpers, but they are not part of this ingestion pipeline.
+
+See the [Olostep API documentation](https://www.olostep.com/api-endpoints) and [Crawls endpoint documentation](https://www.olostep.com/api-endpoints/crawls).
+
+## Project Structure
 
 ```text
-CODGuard AI
-├── backend/   Express API, authentication, order workflows, integrations
-├── frontend/  React merchant dashboard
-└── docs/      Deployment and staging guidance
+.
+├── backend/
+│   ├── src/
+│   │   ├── config/       # Environment and database configuration
+│   │   ├── controllers/  # HTTP request handlers
+│   │   ├── middleware/   # Authentication, validation, and error handling
+│   │   ├── models/       # MongoDB models
+│   │   ├── routes/       # Express API routes
+│   │   └── services/     # Order, risk, LLM, and Olostep workflows
+│   ├── tests/
+│   └── package.json
+├── frontend/
+│   ├── src/
+│   │   ├── api/          # API client and endpoint functions
+│   │   ├── auth/         # Session and route guards
+│   │   ├── components/
+│   │   └── pages/        # Dashboard, orders, review, knowledge, and settings
+│   └── package.json
+└── docs/
+    ├── deployment.md
+    ├── architecture.md
+    └── ...
 ```
 
 ## Prerequisites
 
-- Node.js `^20.19.0` or `>=22.12.0`
-- npm
-- A MongoDB database dedicated to local development or staging
+- Node.js `^20.19.0` or `>=22.12.0` and npm.
+- A MongoDB database isolated for local development.
+- Optional backend-only provider credentials for AI conversation processing and Olostep knowledge ingestion.
 
-Do not point development or staging tests at a shared demo or production database.
+Do not use a shared demo or production database for local development or tests.
 
-## Run locally
+## Local Installation and Setup
 
-### 1. Configure and start the backend
-
-```sh
-cd backend
-npm ci
-cp -n .env.example .env
-npm run dev
-```
-
-Edit `backend/.env` locally with the appropriate values. `MONGO_URI` should point to an isolated development database. The API listens on port `5000` by default.
-
-### 2. Configure and start the frontend
-
-In another terminal:
-
-```sh
-cd frontend
-npm ci
-cp -n .env.example .env
-npm run dev
-```
-
-The frontend defaults to `http://localhost:5000/api`. Set `VITE_API_BASE_URL` in `frontend/.env` if the backend uses another address. The development dashboard is served at `http://localhost:5173`.
-
-`cp -n` avoids overwriting an existing `.env` file. Keep actual environment files out of source control; the checked-in `.env.example` files contain placeholders only.
-
-## Environment configuration
+The backend and frontend run as separate applications. Start each in its own terminal.
 
 ### Backend
 
-| Variable | Purpose |
-| --- | --- |
-| `PORT` | API port; defaults to `5000` locally. |
-| `NODE_ENV` | Runtime environment (`development`, `test`, or `production`). |
-| `CLIENT_URL` | Exact frontend origin allowed by CORS. Production requires HTTPS. |
-| `MONGO_URI` | MongoDB connection string. Use a separate database for each environment. |
-| `JWT_SECRET` | Signs authentication tokens. Production requires a unique strong secret; the development fallback is not for deployment. |
-| `JWT_EXPIRES_IN` | Token lifetime; defaults to `7d`. |
-| `LLM_PROVIDER`, `LLM_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Backend-only LLM configuration. Provider credentials are optional unless the corresponding AI workflow is enabled. |
-| `OLOSTEP_API_KEY` | Backend-only key for authorized Olostep knowledge ingestion. |
-| `ALLOW_SYNTHETIC_TEST_PHONE` | Development-only test phone support; keep `false` outside development. |
-| `WHATSAPP_MODE` | WhatsApp integration mode; defaults to `SIMULATOR`. |
-
-### Frontend
-
-| Variable | Purpose |
-| --- | --- |
-| `VITE_API_BASE_URL` | API base URL compiled into the frontend. Use an HTTPS API URL or same-origin `/api` in production. Never put secrets in `VITE_` variables. |
-
-Keep database credentials, JWT secrets, and AI provider keys in backend environment configuration or a hosting provider's secret manager. Never commit real `.env` files.
-
-## API overview
-
-All API routes are under `/api`.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | Liveness check. |
-| `GET` | `/api/ready` | Readiness check; returns `503` until MongoDB is connected. |
-| `POST` | `/api/auth/register` | Register a merchant. |
-| `POST` | `/api/auth/login` | Authenticate a merchant. |
-| `GET` | `/api/auth/me` | Return the authenticated merchant session. |
-| `GET`, `POST` | `/api/orders` | List or create orders for the authenticated store. |
-| `GET` | `/api/orders/:orderId` | Retrieve an order. |
-| `PATCH` | `/api/orders/:orderId/status` | Update a supported order status. |
-| `POST` | `/api/orders/:orderId/conversation` | Process a customer message for an order. |
-| `GET` | `/api/stores/current/knowledge/search` | Search knowledge for the authenticated store. |
-
-Protected routes require a JWT Bearer token. Store access is scoped to the authenticated merchant.
-
-## Tests and builds
-
-Backend:
+From the project root, change to the backend directory:
 
 ```sh
 cd backend
-npm test
 ```
 
-Frontend:
+Install the locked dependencies:
+
+```sh
+npm ci
+```
+
+Create a local environment file without overwriting an existing one:
+
+```sh
+cp -n .env.example .env
+```
+
+Edit `backend/.env` locally. Set `MONGO_URI` to a development-only database and use a local JWT secret. The backend defaults to port `5000` and allows the Vite development origin at `http://localhost:5173`. Configure LLM credentials only if you intend to run conversation processing, and configure `OLOSTEP_API_KEY` only when authorized ingestion is invoked.
+
+Start the backend development server:
+
+```sh
+npm run dev
+```
+
+### Frontend
+
+Open a second terminal and change to the frontend directory:
 
 ```sh
 cd frontend
+```
+
+Install the locked dependencies:
+
+```sh
+npm ci
+```
+
+Create the frontend environment file without overwriting an existing one:
+
+```sh
+cp -n .env.example .env
+```
+
+The checked-in frontend example targets `http://localhost:5000/api`. Change `VITE_API_BASE_URL` in `frontend/.env` only if the local API uses another address.
+
+Start the Vite development server:
+
+```sh
+npm run dev
+```
+
+Vite serves the dashboard at `http://localhost:5173` by default. Keep the backend and frontend running in their separate terminals.
+
+## Environment Variables
+
+Keep actual environment files out of source control. The `.env.example` files are templates; replace placeholders only in local ignored files or a hosting provider's secret manager.
+
+### Backend
+
+| Variable | Purpose and requirements |
+| --- | --- |
+| `PORT` | Backend port; defaults to `5000`. |
+| `NODE_ENV` | `development`, `test`, or `production`; defaults to `development`. |
+| `CLIENT_URL` | Exact frontend origin allowed by CORS. Production requires an explicit HTTPS origin. |
+| `MONGO_URI` | MongoDB connection string. Required in production; use a different database and least-privilege credentials per environment. |
+| `JWT_SECRET` | Signs access tokens. Production requires a unique secret of at least 32 characters; never use the development fallback in deployment. |
+| `JWT_EXPIRES_IN` | Token lifetime; defaults to `7d`. |
+| `LLM_PROVIDER` | `gemini` or `openai`; defaults to `gemini`. |
+| `LLM_API_KEY` | Backend-only key for the selected LLM provider. |
+| `GEMINI_API_KEY` | Backend-only Gemini key; used as a fallback when `LLM_API_KEY` is unset and Gemini is selected. |
+| `GEMINI_MODEL` | Gemini model name; defaults to `gemini-3.5-flash-lite`. |
+| `OLOSTEP_API_KEY` | Backend-only Olostep key; required only when the knowledge-ingestion service is invoked. |
+| `ALLOW_SYNTHETIC_TEST_PHONE` | Defaults to `false`; `true` is allowed only in development. |
+| `WHATSAPP_MODE` | `SIMULATOR` or `CLOUD_API`; defaults to `SIMULATOR`. This setting does not provide a live WhatsApp messaging workflow. |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Placeholders in the backend template only; the current application does not consume them for live WhatsApp delivery. |
+
+The API can start without LLM or Olostep keys. The corresponding AI or ingestion workflow needs its provider credentials when explicitly invoked.
+
+### Frontend
+
+| Variable | Purpose and requirements |
+| --- | --- |
+| `VITE_API_BASE_URL` | API base URL compiled into the frontend. Defaults to `http://localhost:5000/api` in the example; use an HTTPS API URL or same-origin `/api` in production. This value is public configuration, not a secret. |
+
+Never put MongoDB credentials, JWT secrets, Gemini keys, Olostep keys, or other credentials in a `VITE_` variable. Frontend build-time variables are included in browser-delivered assets.
+
+## API Overview
+
+All routes are prefixed with `/api`. Protected routes require `Authorization: Bearer <JWT>` and operate on the authenticated merchant's store.
+
+| Method | Endpoint | Authentication | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | No | Liveness check for the Express process. |
+| `GET` | `/api/ready` | No | Readiness check; reports unavailable until MongoDB is connected. |
+| `POST` | `/api/auth/register` | No | Register a merchant and associated store. |
+| `POST` | `/api/auth/login` | No | Authenticate a merchant and return a session token. |
+| `GET` | `/api/auth/me` | Yes | Return the authenticated user and store. |
+| `POST` | `/api/orders` | Yes | Create an order and calculate its initial risk assessment. |
+| `POST` | `/api/orders/seed-demo` | Yes | Seed demo orders for the authenticated store; intended for development or disposable staging only. |
+| `GET` | `/api/orders` | Yes | List the store's orders with supported status, risk, search, and pagination filters. |
+| `GET` | `/api/orders/:orderId` | Yes | Retrieve one order belonging to the authenticated store. |
+| `PATCH` | `/api/orders/:orderId/status` | Yes | Update an order's verification status and audit history. |
+| `POST` | `/api/orders/:orderId/conversation` | Yes | Process a customer message and return the workflow result; it does not deliver a message through WhatsApp. |
+| `GET` | `/api/stores/current/knowledge/search` | Yes | Search indexed knowledge for the authenticated store. |
+
+There is no public crawl/ingestion endpoint, conversation-history read endpoint, indexed-chunk listing endpoint, or store-settings update endpoint in the current API.
+
+## Running Tests and Checks
+
+Run backend tests from the `backend/` directory:
+
+```sh
 npm test
+```
+
+Run frontend tests from the `frontend/` directory:
+
+```sh
+npm test
+```
+
+Run the frontend TypeScript check from the `frontend/` directory:
+
+```sh
 npm run typecheck
+```
+
+Build the frontend for production from the `frontend/` directory:
+
+```sh
 npm run build
 ```
 
-For a production frontend build, configure `VITE_API_BASE_URL` as an HTTPS API URL or `/api` for a same-origin deployment.
+## Security Considerations
 
-## Deployment
-
-Staging and deployment prerequisites, hosting recommendations, environment configuration, CORS, and health checks are documented in [docs/deployment.md](docs/deployment.md). Do not deploy until a separate staging database and production-grade secrets have been configured.
-
-## Security
-
-- `.env`, `.env.*`, private keys, and credential files are excluded by `.gitignore`; `.example` templates remain trackable.
-- Keep provider API keys and MongoDB credentials on the backend only.
-- Use a unique database and least-privilege database user for each environment.
+- Keep `.env` files, API keys, database URIs, and signing secrets out of Git and logs.
+- Store Gemini, OpenAI, and Olostep credentials only in backend environment configuration or a secret manager.
+- Use separate development, staging, and production databases and credentials.
+- Use a unique, randomly generated production `JWT_SECRET` of at least 32 characters.
 - Configure production CORS with the exact HTTPS frontend origin; do not use wildcard origins.
-- Never paste credentials into source code, documentation, issues, or chat.
+- The frontend currently stores its bearer token in `localStorage`. This is not an HttpOnly-cookie session; use HTTPS and protect the application from cross-site scripting (XSS).
+- The order risk score is heuristic and should support, not replace, merchant judgment.
+
+## Deployment Documentation
+
+See [docs/deployment.md](docs/deployment.md) for staging prerequisites, hosting recommendations, environment configuration, CORS, and health checks. The deployment guide records that isolated staging infrastructure has not been provisioned; this README does not claim that production deployment or authenticated staging browser testing is complete.
+
+## Current Limitations
+
+- Risk assessment is rule-based. Scores and flags are not a definitive fraud determination.
+- Orders and customer messages must be submitted through the API; no ecommerce checkout integration is included.
+- Conversation processing is API-based. There is no live WhatsApp delivery integration, conversation-history read API, or dashboard conversation composer.
+- Olostep ingestion exists as a backend service but cannot currently be triggered through the API or dashboard. Continuous crawling is not implemented.
+- The dashboard can search matching knowledge chunks but cannot list all chunks or edit store settings.
+- The dashboard exposes order-level review and status actions; some AI diagnostics and persisted conversation details are not exposed by the read API.
+- Production deployment and isolated staging verification are not complete, as described in the deployment documentation.
+
+## Future Improvements
+
+These are potential follow-on tasks, not features currently exposed by the application:
+
+- Add authenticated controls and status reporting for starting and monitoring knowledge ingestion.
+- Add a secure conversation-history API and merchant review interface.
+- Add store-settings update endpoints with appropriate validation and authorization.
+- Integrate ecommerce order sources and customer messaging channels where required.
+- Evaluate secure cookie-based session handling and additional production hardening.
+
+## Contributing
+
+Contributions and issue reports are welcome. Keep changes scoped, avoid committing environment files or credentials, and run the relevant backend or frontend tests before opening a pull request. Document behavior and API changes, and distinguish implemented features from planned work.
