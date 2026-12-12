@@ -22,6 +22,37 @@ dist/
 build/
 frontend/dist/
 
+# Private keys and credential material
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+credentials.json
+**/credentials.json
+service-account.json
+**/service-account.json
+service_account.json
+**/service_account.json
+*-credentials.json
+**/*-credentials.json
+*_credentials.json
+**/*_credentials.json
+auth.json
+**/auth.json
+.npmrc
+**/.npmrc
+.pypirc
+**/.pypirc
+secrets/
+**/secrets/
+
 # Logs & OS
 *.log
 npm-debug.log*
