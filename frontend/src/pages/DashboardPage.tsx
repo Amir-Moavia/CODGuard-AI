@@ -157,6 +157,7 @@ export function DashboardPage() {
   const cancelled = data?.statusCounts.CANCELLED ?? 0;
   const highRisk = data?.riskCounts.HIGH ?? 0;
   const rto = data?.statusCounts.RTO ?? 0;
+  const humanReview = data?.statusCounts.NEEDS_HUMAN_REVIEW ?? 0;
 
   return (
     <>
@@ -172,9 +173,9 @@ export function DashboardPage() {
 
       {error && <ErrorState message={error} onRetry={() => setRefresh((value) => value + 1)} />}
 
-      <section aria-label="Order metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Order metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         {loading
-          ? Array.from({ length: 5 }, (_, index) => (
+          ? Array.from({ length: 6 }, (_, index) => (
               <Card key={index} className="p-5">
                 <Skeleton className="h-3 w-28" />
                 <Skeleton className="mt-4 h-8 w-20" />
@@ -188,6 +189,7 @@ export function DashboardPage() {
               <MetricCard label="Confirmed" value={confirmed} hint="Merchant-confirmed orders" icon={CheckCircle2} tone="emerald" />
               <MetricCard label="Cancelled" value={cancelled} hint="Orders marked cancelled" icon={CircleDollarSign} tone="rose" />
               <MetricCard label="High risk" value={highRisk} hint="Risk level flagged HIGH" icon={ShieldAlert} tone="amber" />
+              <MetricCard label="Human review" value={humanReview} hint="Cases awaiting merchant attention" icon={AlertTriangle} tone="indigo" />
             </>
           )}
       </section>

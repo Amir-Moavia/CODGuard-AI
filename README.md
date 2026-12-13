@@ -204,6 +204,21 @@ npm run dev
 
 Vite serves the dashboard at `http://localhost:5173` by default. Keep the backend and frontend running in their separate terminals.
 
+## Explore Live Demo
+
+Set `DEMO_MODE=true` in `backend/.env`, use a development-only MongoDB database, then start the backend and frontend. The login screen shows **Explore Live Demo**.
+
+The demo endpoint creates or reuses one dedicated user and one dedicated demo store, issues a normal JWT, and seeds 12 idempotent fictional orders plus preloaded fictional knowledge and sample conversation records. Demo mutation endpoints are rejected by backend middleware. Demo login and automatic demo seeding are disabled when `NODE_ENV=production`.
+
+To prepare demo data explicitly:
+
+```sh
+cd backend
+npm run demo:seed
+```
+
+The seed command is non-destructive and cannot run in production or while `DEMO_MODE=false`. Repeat runs do not duplicate demo orders or knowledge. It does not call Gemini or Olostep and does not trigger live crawling.
+
 ## Environment Variables
 
 Keep actual environment files out of source control. The `.env.example` files are templates; replace placeholders only in local ignored files or a hosting provider's secret manager.
@@ -225,6 +240,10 @@ Keep actual environment files out of source control. The `.env.example` files ar
 | `OLOSTEP_API_KEY` | Backend-only Olostep key; required only when the knowledge-ingestion service is invoked. |
 | `ALLOW_SYNTHETIC_TEST_PHONE` | Defaults to `false`; `true` is allowed only in development. |
 | `WHATSAPP_MODE` | `SIMULATOR` or `CLOUD_API`; defaults to `SIMULATOR`. This setting does not provide a live WhatsApp messaging workflow. |
+| `DEMO_MODE` | `true` or `false`; enables demo login and demo data only outside production. |
+| `DEMO_USER_NAME` | Display name for the dedicated demo merchant. |
+| `DEMO_USER_EMAIL` | Email used to locate or create the dedicated demo merchant. It must not belong to a real account. |
+| `DEMO_STORE_NAME` | Name for the dedicated isolated demo store. |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Placeholders in the backend template only; the current application does not consume them for live WhatsApp delivery. |
 
 The API can start without LLM or Olostep keys. The corresponding AI or ingestion workflow needs its provider credentials when explicitly invoked.
@@ -247,6 +266,7 @@ All routes are prefixed with `/api`. Protected routes require `Authorization: Be
 | `GET` | `/api/ready` | No | Readiness check; reports unavailable until MongoDB is connected. |
 | `POST` | `/api/auth/register` | No | Register a merchant and associated store. |
 | `POST` | `/api/auth/login` | No | Authenticate a merchant and return a session token. |
+| `POST` | `/api/auth/demo` | No | Authenticate the isolated demo merchant when demo mode is enabled outside production. |
 | `GET` | `/api/auth/me` | Yes | Return the authenticated user and store. |
 | `POST` | `/api/orders` | Yes | Create an order and calculate its initial risk assessment. |
 | `POST` | `/api/orders/seed-demo` | Yes | Seed demo orders for the authenticated store; intended for development or disposable staging only. |

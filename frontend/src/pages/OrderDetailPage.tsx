@@ -22,6 +22,7 @@ import { RiskBadge, StatusBadge } from '../components/ui/StatusBadge';
 import type { Order, VerificationStatus } from '../types/api';
 import { errorMessage } from '../utils/errors';
 import { formatCurrency, formatDate, formatLabel } from '../utils/format';
+import { useAuth } from '../auth/AuthContext';
 
 const canResolve = (status: VerificationStatus) => [
   'PENDING_VERIFICATION',
@@ -51,6 +52,8 @@ function SectionTitle({
 }
 
 export function OrderDetailPage() {
+  const { user } = useAuth();
+  const isDemo = user?.isDemo === true;
   const { orderId = '' } = useParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,11 +122,16 @@ export function OrderDetailPage() {
       <Link to="/orders" className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-indigo-700">
         <ArrowLeft size={16} /> Back to orders
       </Link>
+      {isDemo && (
+        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
+          DEMO MODE — Sample merchant data. Orders and customers are fictional, and protected demo actions are read-only.
+        </div>
+      )}
       <PageHeader
         title={order.externalOrderId}
         description={`Order created ${formatDate(order.createdAt)} · ID ${order._id}`}
         action={
-          canResolve(order.verificationStatus) ? (
+          !isDemo && canResolve(order.verificationStatus) ? (
             <div className="flex gap-2">
               <Button variant="success" loading={saving} icon={<Check size={15} />} onClick={() => void changeStatus('CONFIRMED')}>
                 Confirm order

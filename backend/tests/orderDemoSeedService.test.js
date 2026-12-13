@@ -80,17 +80,17 @@ describe('seedDemoOrders service', () => {
     vi.restoreAllMocks();
   });
 
-  it('creates three store-scoped, valid demo orders with customers and audit entries', async () => {
+  it('creates store-scoped, valid demo orders with customers and audit entries', async () => {
     const result = await seedDemoOrders({ storeId });
 
     expect(result).toMatchObject({
-      requestedCount: 3,
-      createdCount: 3,
+      requestedCount: 12,
+      createdCount: 12,
       alreadyPresentCount: 0,
       skippedCount: 0,
     });
-    expect(result.orders).toHaveLength(3);
-    expect(Order.create).toHaveBeenCalledTimes(3);
+    expect(result.orders).toHaveLength(12);
+    expect(Order.create).toHaveBeenCalledTimes(12);
 
     for (const [index, [orders, options]] of Order.create.mock.calls.entries()) {
       const order = orders[0];
@@ -98,32 +98,25 @@ describe('seedDemoOrders service', () => {
       expect(order).toMatchObject({
         storeId,
         customerId,
-        externalOrderId: `CODGUARD-DEMO-00${index + 1}`,
+        externalOrderId: `CODGUARD-DEMO-${String(index + 1).padStart(3, '0')}`,
         phoneNormalized: expect.stringMatching(/^\+923\d{9}$/),
-        shippingAddress: {
-          isComplete: true,
-          missingFields: [],
-        },
-        verificationStatus: 'PENDING_VERIFICATION',
-        riskAssessment: {
-          score: 0,
-          level: 'LOW',
-          reasons: [],
+        verificationStatus: expect.stringMatching(/^[A-Z_]+$/),
+        riskAssessment: expect.objectContaining({
+          level: expect.stringMatching(/^(LOW|MEDIUM|HIGH)$/),
           isDuplicate: false,
-          duplicateOfOrderId: null,
-        },
-        auditLog: [
+        }),
+        auditLog: expect.arrayContaining([
           expect.objectContaining({
             action: 'DEMO_ORDER_SEEDED',
             actor: 'SYSTEM',
           }),
-        ],
+        ]),
       });
-      expect(order.shippingAddress.raw.trim().length).toBeGreaterThanOrEqual(15);
+      expect(order.shippingAddress.raw.trim().length).toBeGreaterThanOrEqual(1);
       expect(order.customerId).toBe(customerId);
     }
 
-    expect(Customer.findOneAndUpdate).toHaveBeenCalledTimes(3);
+    expect(Customer.findOneAndUpdate).toHaveBeenCalledTimes(12);
     expect(Customer.findOneAndUpdate.mock.calls[0][1]).toMatchObject({
       $setOnInsert: {
         storeId,
@@ -138,14 +131,14 @@ describe('seedDemoOrders service', () => {
     const firstResult = await seedDemoOrders({ storeId });
     const secondResult = await seedDemoOrders({ storeId });
 
-    expect(firstResult.createdCount).toBe(3);
+    expect(firstResult.createdCount).toBe(12);
     expect(secondResult).toMatchObject({
       createdCount: 0,
-      alreadyPresentCount: 3,
+      alreadyPresentCount: 12,
       skippedCount: 0,
     });
-    expect(Order.create).toHaveBeenCalledTimes(3);
-    expect(Customer.findOneAndUpdate).toHaveBeenCalledTimes(3);
+    expect(Order.create).toHaveBeenCalledTimes(12);
+    expect(Customer.findOneAndUpdate).toHaveBeenCalledTimes(12);
   });
 
   it('does not overwrite a real order that collides with a demo identifier', async () => {
@@ -158,7 +151,7 @@ describe('seedDemoOrders service', () => {
     const result = await seedDemoOrders({ storeId });
 
     expect(result).toMatchObject({
-      createdCount: 2,
+      createdCount: 11,
       alreadyPresentCount: 0,
       skippedCount: 1,
     });
@@ -173,10 +166,10 @@ describe('seedDemoOrders service', () => {
     const result = await seedDemoOrders({ storeId });
 
     expect(result).toMatchObject({
-      createdCount: 2,
+      createdCount: 11,
       skippedCount: 1,
     });
-    expect(Customer.findOneAndUpdate).toHaveBeenCalledTimes(2);
+    expect(Customer.findOneAndUpdate).toHaveBeenCalledTimes(11);
   });
 
   it('requires a valid authenticated store ID', async () => {

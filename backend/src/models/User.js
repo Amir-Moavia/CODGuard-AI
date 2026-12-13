@@ -7,6 +7,7 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['MERCHANT', 'ADMIN'], default: 'MERCHANT' },
     storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null },
+    isDemo: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
 );

@@ -66,6 +66,12 @@ export function AppShell() {
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex w-[258px] flex-col bg-navy-950 text-white shadow-xl shadow-navy-950/10 transition-transform md:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
+        {user?.isDemo && (
+          <div className="mx-4 mt-4 rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">DEMO ENVIRONMENT</p>
+            <p className="mt-1 text-[11px] leading-4 text-amber-100/80">Sample merchant data · read-only</p>
+          </div>
+        )}
         <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-6">
           <NavLink to="/" className="flex items-center gap-3" onClick={() => setMobileOpen(false)}>
             <span className="flex size-10 items-center justify-center rounded-xl bg-indigo-500 text-white shadow-lg shadow-indigo-950/30">
@@ -144,6 +150,11 @@ export function AppShell() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {user?.isDemo && (
+              <span className="hidden items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-700 sm:inline-flex">
+                DEMO ENVIRONMENT
+              </span>
+            )}
             {store?.settings?.whatsappMode && (
               <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-600 sm:inline-flex">
                 <span className={`size-1.5 rounded-full ${store.settings.whatsappMode === 'CLOUD_API' ? 'bg-emerald-500' : 'bg-amber-400'}`} />

@@ -27,6 +27,10 @@ const envSchema = z
       .regex(/^[a-z0-9][a-z0-9.-]*$/)
       .default('gemini-3.5-flash-lite'),
     WHATSAPP_MODE: z.enum(['SIMULATOR', 'CLOUD_API']).default('SIMULATOR'),
+    DEMO_MODE: z.enum(['true', 'false']).default('false'),
+    DEMO_USER_NAME: z.string().trim().min(1).max(100).default('CODGuard Demo Merchant'),
+    DEMO_USER_EMAIL: z.string().trim().email().default('demo@codguard.local'),
+    DEMO_STORE_NAME: z.string().trim().min(1).max(120).default('CODGuard Demo Store'),
   })
   .superRefine((data, ctx) => {
     if (

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, FlaskConical, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui/Button';
 import { errorMessage } from '../utils/errors';
@@ -82,7 +82,7 @@ function AuthFrame({
 }
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginDemo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/';
@@ -90,6 +90,20 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
+
+  async function exploreDemo() {
+    setError('');
+    setDemoLoading(true);
+    try {
+      await loginDemo();
+      navigate('/', { replace: true });
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'Demo mode is unavailable. Try again later.'));
+    } finally {
+      setDemoLoading(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,6 +140,21 @@ export function LoginPage() {
           Sign in
         </Button>
       </form>
+      <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4">
+        <Button
+          type="button"
+          variant="primary"
+          className="w-full"
+          loading={demoLoading}
+          onClick={() => void exploreDemo()}
+          icon={!demoLoading && <FlaskConical size={16} />}
+        >
+          Explore Live Demo
+        </Button>
+        <p className="mt-2 text-center text-xs leading-5 text-indigo-800">
+          Explore CODGuard AI with a preconfigured merchant account. No registration required.
+        </p>
+      </div>
     </AuthFrame>
   );
 }

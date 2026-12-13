@@ -8,6 +8,7 @@ const storeSchema = new mongoose.Schema(
     websiteUrl: { type: String, default: '', trim: true },
     domain: { type: String, default: '', index: true, trim: true },
     whatsappPhoneNumberId: { type: String, default: '' },
+    isDemo: { type: Boolean, default: false, index: true },
     crawlStatus: {
       type: String,
       enum: ['IDLE', 'MAPPING', 'CRAWLING', 'COMPLETED', 'FAILED'],

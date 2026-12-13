@@ -30,6 +30,9 @@ const DEMO_ORDER_TEMPLATES = [
     shippingAddress: 'House 12, Street 4, Gulberg III, Lahore',
     items: [{ name: 'Demo Cotton Kurta', sku: 'DEMO-KURTA-01', quantity: 1, pricePKR: 3200 }],
     totalAmountPKR: 3200,
+    desiredStatus: 'CONFIRMED',
+    rtoCount: 0,
+    createdDaysAgo: 1,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-002',
@@ -38,6 +41,9 @@ const DEMO_ORDER_TEMPLATES = [
     shippingAddress: 'Flat 7B, Block 5, Clifton, Karachi',
     items: [{ name: 'Demo Leather Wallet', sku: 'DEMO-WALLET-02', quantity: 1, pricePKR: 2400 }],
     totalAmountPKR: 2400,
+    desiredStatus: 'CONFIRMED',
+    rtoCount: 0,
+    createdDaysAgo: 2,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-003',
@@ -46,6 +52,108 @@ const DEMO_ORDER_TEMPLATES = [
     shippingAddress: 'House 28, Street 9, G-11, Islamabad',
     items: [{ name: 'Demo Running Shoes', sku: 'DEMO-SHOES-03', quantity: 1, pricePKR: 6800 }],
     totalAmountPKR: 6800,
+    desiredStatus: 'PENDING_VERIFICATION',
+    rtoCount: 0,
+    createdDaysAgo: 3,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-004',
+    customerName: 'Demo Customer 04',
+    phone: '03330000004',
+    shippingAddress: 'Karachi',
+    items: [{ name: 'Demo Silk Dupatta', sku: 'DEMO-DUPATTA-04', quantity: 1, pricePKR: 11500 }],
+    totalAmountPKR: 11500,
+    desiredStatus: 'CLARIFICATION_NEEDED',
+    rtoCount: 0,
+    createdDaysAgo: 4,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-005',
+    customerName: 'Demo Customer 05',
+    phone: '03440000005',
+    shippingAddress: 'Apartment 5, DHA Phase 6, Lahore',
+    items: [{ name: 'Demo Premium Jacket', sku: 'DEMO-JACKET-05', quantity: 2, pricePKR: 22000 }],
+    totalAmountPKR: 22000,
+    desiredStatus: 'NEEDS_HUMAN_REVIEW',
+    rtoCount: 0,
+    createdDaysAgo: 5,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-006',
+    customerName: 'Demo Customer 06',
+    phone: '03550000006',
+    shippingAddress: 'House 91, Satellite Town, Rawalpindi',
+    items: [{ name: 'Demo Smart Watch', sku: 'DEMO-WATCH-06', quantity: 1, pricePKR: 18500 }],
+    totalAmountPKR: 18500,
+    desiredStatus: 'RTO',
+    rtoCount: 1,
+    createdDaysAgo: 6,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-007',
+    customerName: 'Demo Customer 07',
+    phone: '03660000007',
+    shippingAddress: 'Shop 3, Main Bazaar, Faisalabad',
+    items: [{ name: 'Demo Sports Shoes', sku: 'DEMO-SHOES-07', quantity: 1, pricePKR: 7900 }],
+    totalAmountPKR: 7900,
+    desiredStatus: 'AWAITING_REPLY',
+    rtoCount: 0,
+    createdDaysAgo: 7,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-008',
+    customerName: 'Demo Customer 08',
+    phone: '03770000008',
+    shippingAddress: 'Near Clock Tower, Saddar, Peshawar',
+    items: [{ name: 'Demo Winter Cap', sku: 'DEMO-CAP-08', quantity: 3, pricePKR: 2100 }],
+    totalAmountPKR: 2100,
+    desiredStatus: 'CANCELLED',
+    rtoCount: 0,
+    createdDaysAgo: 8,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-009',
+    customerName: 'Demo Customer 09',
+    phone: '03000000009',
+    shippingAddress: 'House 44, Johar Town, Lahore',
+    items: [{ name: 'Demo Lawn Shirt', sku: 'DEMO-SHIRT-09', quantity: 1, pricePKR: 4500 }],
+    totalAmountPKR: 4500,
+    desiredStatus: 'CONFIRMED',
+    rtoCount: 0,
+    createdDaysAgo: 9,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-010',
+    customerName: 'Demo Customer 10',
+    phone: '03110000010',
+    shippingAddress: 'Flat 12, PECHS, Karachi',
+    items: [{ name: 'Demo Handbag', sku: 'DEMO-BAG-10', quantity: 1, pricePKR: 9500 }],
+    totalAmountPKR: 9500,
+    desiredStatus: 'UNREACHABLE',
+    rtoCount: 0,
+    createdDaysAgo: 10,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-011',
+    customerName: 'Demo Customer 11',
+    phone: '03220000011',
+    shippingAddress: 'House 8, E-11, Islamabad',
+    items: [{ name: 'Demo Sunglasses', sku: 'DEMO-SUN-11', quantity: 1, pricePKR: 5500 }],
+    totalAmountPKR: 5500,
+    desiredStatus: 'CONFIRMED',
+    rtoCount: 0,
+    createdDaysAgo: 11,
+  },
+  {
+    externalOrderId: 'CODGUARD-DEMO-012',
+    customerName: 'Demo Customer 12',
+    phone: '03330000012',
+    shippingAddress: 'Street 2, Model Town, Gujranwala',
+    items: [{ name: 'Demo Eid Collection', sku: 'DEMO-EID-12', quantity: 1, pricePKR: 26000 }],
+    totalAmountPKR: 26000,
+    desiredStatus: 'NEEDS_HUMAN_REVIEW',
+    rtoCount: 1,
+    createdDaysAgo: 12,
   },
 ];
 const DEMO_ORDER_COUNT = DEMO_ORDER_TEMPLATES.length;
@@ -159,7 +267,12 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function createOrder({ storeId, orderData, source = 'API' } = {}) {
+export async function createOrder({
+  storeId,
+  orderData,
+  source = 'API',
+  demoMetadata = null,
+} = {}) {
   const validatedStoreId = validateStoreId(storeId);
   const data = validateOrderData(orderData);
   if (source !== 'API' && source !== DEMO_SEED_SOURCE) {
@@ -218,6 +331,9 @@ export async function createOrder({ storeId, orderData, source = 'API' } = {}) {
         { storeId: validatedStoreId, phoneNormalized },
         {
           ...(source === 'API' ? { $set: { name: data.customerName } } : {}),
+          ...(source === DEMO_SEED_SOURCE && demoMetadata?.rtoCount
+            ? { $set: { rtoCount: demoMetadata.rtoCount } }
+            : {}),
           $setOnInsert: {
             storeId: validatedStoreId,
             phoneNormalized,
@@ -277,7 +393,16 @@ export async function createOrder({ storeId, orderData, source = 'API' } = {}) {
             items: data.items,
             totalAmountPKR: data.totalAmountPKR,
             riskAssessment,
-            verificationStatus: 'PENDING_VERIFICATION',
+            verificationStatus:
+              source === DEMO_SEED_SOURCE
+                ? (demoMetadata?.desiredStatus || 'PENDING_VERIFICATION')
+                : 'PENDING_VERIFICATION',
+            ...(source === DEMO_SEED_SOURCE && Number.isInteger(demoMetadata?.createdDaysAgo)
+              ? {
+                  createdAt: new Date(now.getTime() - demoMetadata.createdDaysAgo * 24 * 60 * 60 * 1000),
+                  updatedAt: new Date(now.getTime() - demoMetadata.createdDaysAgo * 24 * 60 * 60 * 1000),
+                }
+              : {}),
             auditLog: [
               {
                 action: source === DEMO_SEED_SOURCE ? DEMO_SEED_AUDIT_ACTION : 'ORDER_CREATED',
@@ -288,6 +413,14 @@ export async function createOrder({ storeId, orderData, source = 'API' } = {}) {
                     : 'Order created via API',
                 timestamp: now,
               },
+              ...(source === DEMO_SEED_SOURCE && demoMetadata?.desiredStatus !== 'PENDING_VERIFICATION'
+                ? [{
+                    action: 'DEMO_STATUS_SET',
+                    actor: 'SYSTEM',
+                    note: `Demonstration status set to ${demoMetadata.desiredStatus}`,
+                    timestamp: now,
+                  }]
+                : []),
             ],
           },
         ],
@@ -353,10 +486,16 @@ export async function seedDemoOrders({ storeId } = {}) {
     }
 
     try {
+      const { desiredStatus, rtoCount, createdDaysAgo, ...orderData } = seed.orderData;
       const order = await createOrder({
         storeId: validatedStoreId,
-        orderData: seed.orderData,
+        orderData,
         source: DEMO_SEED_SOURCE,
+        demoMetadata: {
+          desiredStatus,
+          rtoCount,
+          createdDaysAgo,
+        },
       });
       createdCount += 1;
       createdOrders.push({

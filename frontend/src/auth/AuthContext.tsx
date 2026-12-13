@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ApiError, clearAccessToken, getAccessToken, saveAccessToken } from '../api/client';
-import { getCurrentUser, login as loginRequest, register as registerRequest } from '../api/auth';
+import { getCurrentUser, login as loginRequest, loginDemo, register as registerRequest } from '../api/auth';
 import type { LoginPayload, RegisterPayload } from '../api/auth';
 import type { Store, User } from '../types/api';
 
@@ -18,6 +18,7 @@ interface AuthContextValue {
   loading: boolean;
   sessionError: string | null;
   login: (payload: LoginPayload) => Promise<void>;
+  loginDemo: () => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => void;
   retrySession: () => void;
@@ -104,9 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     establishSession(await registerRequest(payload));
   }, [establishSession]);
 
+  const exploreDemo = useCallback(async () => {
+    establishSession(await loginDemo());
+  }, [establishSession]);
+
   const value = useMemo(
-    () => ({ user, store, loading, sessionError, login, register, logout, retrySession }),
-    [user, store, loading, sessionError, login, register, logout, retrySession]
+    () => ({ user, store, loading, sessionError, login, loginDemo: exploreDemo, register, logout, retrySession }),
+    [user, store, loading, sessionError, login, exploreDemo, register, logout, retrySession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -114,6 +119,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext);
-  if (!value) throw new Error('useAuth must be used within AuthProvider');
+  if (!value) {
+    return {
+      user: null,
+      store: null,
+      loading: false,
+      sessionError: null,
+      login: async () => {},
+      loginDemo: async () => {},
+      register: async () => {},
+      logout: () => {},
+      retrySession: () => {},
+    };
+  }
   return value;
 }

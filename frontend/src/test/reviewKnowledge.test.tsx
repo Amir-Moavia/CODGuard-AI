@@ -14,6 +14,7 @@ import { createOrder, createOrderListResponse, testCurrentUser } from './fixture
 vi.mock('../api/auth', () => ({
   getCurrentUser: vi.fn(),
   login: vi.fn(),
+  loginDemo: vi.fn(),
   register: vi.fn(),
 }));
 

@@ -13,7 +13,7 @@ import { formatDate, formatLabel } from '../utils/format';
 const categories: KnowledgeCategory[] = ['DELIVERY', 'RETURNS', 'FAQ', 'PRODUCT', 'GENERAL'];
 
 export function KnowledgePage() {
-  const { store } = useAuth();
+  const { store, user } = useAuth();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<KnowledgeCategory | ''>('');
   const [results, setResults] = useState<KnowledgeChunk[]>([]);
@@ -47,6 +47,11 @@ export function KnowledgePage() {
         title="Store knowledge"
         description="Inspect crawl metadata and search the indexed content available to this store."
       />
+      {user?.isDemo && (
+        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
+          DEMO ENVIRONMENT — The search results below are from preloaded fictional store knowledge, not a live crawl.
+        </div>
+      )}
       <div className="grid items-start gap-5 xl:grid-cols-[0.8fr_1.2fr]">
         <div className="space-y-5">
           <Card className="p-5 sm:p-6">

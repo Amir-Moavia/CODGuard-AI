@@ -16,6 +16,7 @@ export interface User {
   email: string;
   role: 'MERCHANT' | 'ADMIN';
   storeId: string | null;
+  isDemo?: boolean;
 }
 
 export interface StoreSettings {
@@ -36,6 +37,7 @@ export interface Store {
   crawlStatus?: 'IDLE' | 'MAPPING' | 'CRAWLING' | 'COMPLETED' | 'FAILED';
   lastCrawlJobId?: string;
   lastCrawledAt?: string | null;
+  isDemo?: boolean;
   settings?: StoreSettings;
 }
 

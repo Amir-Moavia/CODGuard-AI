@@ -23,6 +23,7 @@ export async function authMiddleware(req, _res, next) {
       return next(new AppError('User account no longer exists', 401, 'UNAUTHORIZED'));
     }
     req.user = user;
+    req.isDemo = user.isDemo === true;
     // Bind authenticated store scope so downstream handlers never trust client-supplied storeId
     req.storeId = user.storeId || null;
     return next();

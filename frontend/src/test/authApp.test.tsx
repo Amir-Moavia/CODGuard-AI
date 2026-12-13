@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../App';
 import { AuthProvider } from '../auth/AuthContext';
-import { getCurrentUser, login, register } from '../api/auth';
+import { getCurrentUser, login, loginDemo, register } from '../api/auth';
 import { listOrders } from '../api/orders';
 import { ApiError } from '../api/client';
 import { createOrderListResponse, testCurrentUser } from './fixtures';
@@ -12,6 +12,7 @@ import { createOrderListResponse, testCurrentUser } from './fixtures';
 vi.mock('../api/auth', () => ({
   getCurrentUser: vi.fn(),
   login: vi.fn(),
+  loginDemo: vi.fn(),
   register: vi.fn(),
 }));
 
@@ -34,6 +35,7 @@ describe('authentication and protected routes', () => {
     localStorage.clear();
     vi.mocked(getCurrentUser).mockReset();
     vi.mocked(login).mockReset();
+    vi.mocked(loginDemo).mockReset();
     vi.mocked(register).mockReset();
     vi.mocked(listOrders).mockReset().mockResolvedValue(createOrderListResponse());
   });
@@ -60,6 +62,21 @@ describe('authentication and protected routes', () => {
 
     await waitFor(() => expect(localStorage.getItem('codguard.accessToken')).toBe('test.jwt.token'));
     expect(login).toHaveBeenCalledWith({ email: 'merchant@example.test', password: 'secret123' });
+  });
+
+  it('offers and completes the live demo login flow', async () => {
+    const user = userEvent.setup();
+    vi.mocked(loginDemo).mockResolvedValue({
+      token: 'demo.jwt.token',
+      user: { ...testCurrentUser.user, isDemo: true },
+      store: { ...testCurrentUser.store, isDemo: true },
+    });
+
+    renderApp('/login');
+    await user.click(await screen.findByRole('button', { name: 'Explore Live Demo' }));
+
+    await waitFor(() => expect(localStorage.getItem('codguard.accessToken')).toBe('demo.jwt.token'));
+    expect(loginDemo).toHaveBeenCalledOnce();
   });
 
   it('restores a valid stored session and grants access to protected routes', async () => {

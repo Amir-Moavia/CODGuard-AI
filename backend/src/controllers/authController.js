@@ -1,10 +1,12 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 import { Store } from '../models/Store.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { ensureDemoData } from '../services/demoDataService.js';
 
 function signToken(userId) {
   return jwt.sign({ sub: userId.toString() }, env.JWT_SECRET, {
@@ -28,6 +30,7 @@ function formatUserResponse(user) {
     email: user.email,
     role: user.role,
     storeId: user.storeId,
+    isDemo: user.isDemo === true,
   };
 }
 
@@ -142,6 +145,62 @@ export async function login(req, res, next) {
     const store = user.storeId ? await Store.findById(user.storeId) : null;
     const token = signToken(user._id);
 
+    res.json({
+      token,
+      user: formatUserResponse(user),
+      store,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function demoLogin(_req, res, next) {
+  try {
+    if (env.DEMO_MODE !== 'true') {
+      throw new AppError('Demo mode is not enabled', 404, 'DEMO_NOT_AVAILABLE');
+    }
+    if (env.NODE_ENV === 'production') {
+      throw new AppError('Demo login is disabled in production', 403, 'DEMO_DISABLED');
+    }
+
+    let user = await User.findOne({ email: env.DEMO_USER_EMAIL });
+    if (user && user.isDemo !== true) {
+      throw new AppError('The configured demo email belongs to a real merchant account', 409, 'DEMO_ACCOUNT_CONFLICT');
+    }
+
+    let store = null;
+    if (!user) {
+      const passwordHash = await bcrypt.hash(randomUUID(), 12);
+      [user] = await User.create([{
+        name: env.DEMO_USER_NAME,
+        email: env.DEMO_USER_EMAIL,
+        passwordHash,
+        role: 'MERCHANT',
+        isDemo: true,
+      }]);
+
+      [store] = await Store.create([{
+        ownerId: user._id,
+        name: env.DEMO_STORE_NAME,
+        websiteUrl: 'https://demo.codguard.ai',
+        domain: 'demo.codguard.ai',
+        isDemo: true,
+        crawlStatus: 'COMPLETED',
+        lastCrawledAt: new Date(),
+        lastCrawlJobId: 'DEMO-PRELOADED-KNOWLEDGE',
+      }]);
+      user.storeId = store._id;
+      await user.save();
+    } else {
+      store = user.storeId ? await Store.findById(user.storeId) : null;
+      if (!store || store.isDemo !== true) {
+        throw new AppError('The demo merchant does not have an isolated demo store', 409, 'DEMO_STORE_CONFLICT');
+      }
+    }
+
+    await ensureDemoData({ storeId: store._id });
+    const token = signToken(user._id);
     res.json({
       token,
       user: formatUserResponse(user),
