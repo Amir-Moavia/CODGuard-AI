@@ -71,6 +71,9 @@ Backend environment:
 | `GEMINI_MODEL` | Optional; defaults to the model configured in the backend environment schema. |
 | `OLOSTEP_API_KEY` | Backend-only; required only when authorized knowledge ingestion is invoked. |
 | `ALLOW_SYNTHETIC_TEST_PHONE` | Keep `false` in production; production validation rejects `true`. |
+| `WHATSAPP_MODE` | Optional; `SIMULATOR` or `CLOUD_API`. |
+| `WHATSAPP_VERIFY_TOKEN` / `WHATSAPP_APP_SECRET` | Required only for real webhook verification. |
+| `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | Required for Cloud API outbound messages. |
 
 Frontend build environment:
 

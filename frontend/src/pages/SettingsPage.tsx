@@ -1,8 +1,12 @@
-import { Info, Settings2, Store, UserRound } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Settings2, Store, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
 import { formatLabel } from '../utils/format';
+import { updateStoreSettings } from '../api/store';
+import { Button } from '../components/ui/Button';
+import { errorMessage } from '../utils/errors';
 
 function ReadonlyField({ label, value }: { label: string; value?: string | number | null }) {
   return (
@@ -16,8 +20,34 @@ function ReadonlyField({ label, value }: { label: string; value?: string | numbe
 }
 
 export function SettingsPage() {
-  const { user, store } = useAuth();
+  const { user, store, retrySession } = useAuth();
   const settings = store?.settings;
+  const [name, setName] = useState(store?.name ?? '');
+  const [websiteUrl, setWebsiteUrl] = useState(store?.websiteUrl ?? '');
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setName(store?.name ?? '');
+    setWebsiteUrl(store?.websiteUrl ?? '');
+  }, [store?.name, store?.websiteUrl]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setNotice('');
+    setError('');
+    try {
+      await updateStoreSettings({ name: name.trim(), websiteUrl: websiteUrl.trim() });
+      retrySession();
+      setNotice('Store profile updated.');
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'Store settings could not be updated.'));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <>
@@ -25,12 +55,23 @@ export function SettingsPage() {
         title="Settings"
         description="Review the merchant and store configuration returned by your account endpoint."
       />
-      <div className="mb-5 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
-        <Info aria-hidden="true" className="mt-0.5 shrink-0 text-amber-700" size={17} />
-        <p className="text-xs leading-5">
-          Settings are read-only because the current backend does not expose a store update endpoint. No local-only changes are presented as saved configuration.
-        </p>
-      </div>
+      {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+      {error && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+      {!user?.isDemo && (
+        <Card className="mb-5 p-5 sm:p-6">
+          <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div>
+              <label htmlFor="store-name" className="text-xs font-semibold text-slate-700">Store name</label>
+              <input id="store-name" value={name} onChange={(event) => setName(event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" minLength={2} maxLength={120} />
+            </div>
+            <div>
+              <label htmlFor="store-url" className="text-xs font-semibold text-slate-700">Website URL</label>
+              <input id="store-url" type="url" value={websiteUrl} onChange={(event) => setWebsiteUrl(event.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm" placeholder="https://store.example" />
+            </div>
+            <Button type="submit" loading={saving}>Save profile</Button>
+          </form>
+        </Card>
+      )}
 
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <Card className="p-5 sm:p-6">

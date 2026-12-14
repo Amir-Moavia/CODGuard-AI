@@ -15,6 +15,75 @@ describe('Environment Configuration Validation', () => {
     expect(testResult.data.LLM_API_KEY).toBe('');
   });
 
+  it('requires an explicitly configured local demo database and never selects MONGO_URI', () => {
+    const missingDemoUri = parseEnv({
+      NODE_ENV: 'development',
+      DEMO_MODE: 'true',
+      MONGO_URI: 'mongodb://remote.example/PracticeDB',
+    });
+    expect(missingDemoUri.success).toBe(false);
+    expect(missingDemoUri.error.issues.map(({ path }) => path[0])).toContain('DEMO_MONGO_URI');
+
+    const remoteDemoUri = parseEnv({
+      NODE_ENV: 'development',
+      DEMO_MODE: 'true',
+      DEMO_MONGO_URI: 'mongodb+srv://remote.example/codguard_demo',
+    });
+    expect(remoteDemoUri.success).toBe(false);
+    expect(JSON.stringify(remoteDemoUri.error.flatten().fieldErrors)).not.toContain('remote.example');
+
+    const wrongDatabase = parseEnv({
+      NODE_ENV: 'development',
+      DEMO_MODE: 'true',
+      DEMO_MONGO_URI: 'mongodb://127.0.0.1:27017/PracticeDB?directConnection=true',
+    });
+    expect(wrongDatabase.success).toBe(false);
+
+    const isolatedDemo = parseEnv({
+      NODE_ENV: 'development',
+      DEMO_MODE: 'true',
+      MONGO_URI: 'mongodb://remote.example/PracticeDB',
+      DEMO_MONGO_URI: 'mongodb://127.0.0.1:27017/codguard_demo?directConnection=true',
+    });
+    expect(isolatedDemo.success).toBe(true);
+    expect(isolatedDemo.data.MONGO_URI).toBe(
+      'mongodb://127.0.0.1:27017/codguard_demo?directConnection=true'
+    );
+
+    const isolatedIpv6Demo = parseEnv({
+      NODE_ENV: 'development',
+      DEMO_MODE: 'true',
+      DEMO_MONGO_URI: 'mongodb://[::1]:27017/codguard_demo?directConnection=true',
+    });
+    expect(isolatedIpv6Demo.success).toBe(true);
+  });
+
+  it('rejects demo database configurations that can discover remote MongoDB members', () => {
+    for (const DEMO_MONGO_URI of [
+      'mongodb://localhost:27017/codguard_demo?directConnection=true',
+      'mongodb://127.0.0.1:27017/codguard_demo',
+      'mongodb://127.0.0.1:27017/codguard_demo?replicaSet=demo',
+      'mongodb://127.0.0.1:27017/codguard_demo?directConnection=false',
+    ]) {
+      expect(
+        parseEnv({ NODE_ENV: 'development', DEMO_MODE: 'true', DEMO_MONGO_URI }).success
+      ).toBe(false);
+    }
+  });
+
+  it('rejects demo mode in production', () => {
+    const result = parseEnv({
+      NODE_ENV: 'production',
+      DEMO_MODE: 'true',
+      DEMO_MONGO_URI: 'mongodb://127.0.0.1:27017/codguard_demo?directConnection=true',
+      MONGO_URI: 'mongodb://remote.example/PracticeDB',
+      JWT_SECRET: 'a_very_strong_random_production_secret_key_64_chars_long_12345',
+      CLIENT_URL: 'https://dashboard.example',
+    });
+    expect(result.success).toBe(false);
+    expect(result.error.issues.map(({ path }) => path[0])).toContain('DEMO_MODE');
+  });
+
   it('only enables synthetic test phones in development', () => {
     const development = parseEnv({
       NODE_ENV: 'development',

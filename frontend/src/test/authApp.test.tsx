@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import App from '../App';
 import { AuthProvider } from '../auth/AuthContext';
 import { getCurrentUser, login, loginDemo, register } from '../api/auth';
-import { listOrders } from '../api/orders';
+import { getDashboardSummary, listOrders } from '../api/orders';
 import { ApiError } from '../api/client';
 import { createOrderListResponse, testCurrentUser } from './fixtures';
 
@@ -18,6 +18,8 @@ vi.mock('../api/auth', () => ({
 
 vi.mock('../api/orders', () => ({
   listOrders: vi.fn(),
+  getDashboardSummary: vi.fn(),
+  getOrderConversation: vi.fn(),
   getOrder: vi.fn(),
   updateOrderStatus: vi.fn(),
 }));
@@ -38,6 +40,21 @@ describe('authentication and protected routes', () => {
     vi.mocked(loginDemo).mockReset();
     vi.mocked(register).mockReset();
     vi.mocked(listOrders).mockReset().mockResolvedValue(createOrderListResponse());
+    vi.mocked(getDashboardSummary).mockReset().mockResolvedValue({
+      total: 0,
+      statusCounts: {
+        PENDING_VERIFICATION: 0,
+        AWAITING_REPLY: 0,
+        CLARIFICATION_NEEDED: 0,
+        CONFIRMED: 0,
+        CANCELLED: 0,
+        RTO: 0,
+        UNREACHABLE: 0,
+        NEEDS_HUMAN_REVIEW: 0,
+      },
+      riskCounts: { LOW: 0, MEDIUM: 0, HIGH: 0 },
+      recentOrders: [],
+    });
   });
 
   it('redirects an unauthenticated protected route to sign in', async () => {

@@ -10,10 +10,11 @@ const conversationMessageSchema = new mongoose.Schema(
     deliveryStatus: {
       type: String,
       enum: ['QUEUED', 'GENERATED', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'RECEIVED'],
-      default: 'SENT',
+      default: 'GENERATED',
     },
     body: { type: String, required: true },
     detectedIntent: { type: String, default: 'N/A' },
+    isDemoExample: { type: Boolean, default: false },
     citations: [
       {
         title: { type: String },

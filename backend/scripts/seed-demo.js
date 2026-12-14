@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { env } from '../src/config/env.js';
+import { env, isLocalDemoMongoUri } from '../src/config/env.js';
 import { connectDB } from '../src/config/db.js';
 import { User } from '../src/models/User.js';
 import { Store } from '../src/models/Store.js';
@@ -13,6 +13,10 @@ if (env.DEMO_MODE !== 'true') {
 }
 if (env.NODE_ENV === 'production') {
   console.error('Demo seeding is prohibited in production');
+  process.exit(1);
+}
+if (!isLocalDemoMongoUri(env.MONGO_URI)) {
+  console.error('Demo seeding requires the isolated local codguard_demo database');
   process.exit(1);
 }
 

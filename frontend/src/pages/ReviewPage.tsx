@@ -38,7 +38,7 @@ export function ReviewPage() {
 
   useEffect(() => { void load(); }, [load, refresh]);
 
-  async function resolve(order: Order, status: 'CONFIRMED' | 'CANCELLED') {
+  async function resolve(order: Order, status: 'CONFIRMED' | 'CANCELLED' | 'AWAITING_REPLY') {
     setUpdating(order._id);
     setNotice('');
     setError('');
@@ -93,13 +93,20 @@ export function ReviewPage() {
                     {order.auditLog.at(-1)?.note || 'No escalation note is available in the order record.'}
                   </p>
                   <p className="mt-2 text-[11px] text-indigo-700">
-                    Customer message history and AI confidence are not exposed by the current API.
+                    Open the order to review its persisted conversation and any supporting citations.
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   <Link to={`/orders/${order._id}`} className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                     Review order
                   </Link>
+                  <Button
+                    variant="secondary"
+                    loading={updating === order._id}
+                    onClick={() => void resolve(order, 'AWAITING_REPLY')}
+                  >
+                    Return to AI
+                  </Button>
                   <Button
                     variant="success"
                     loading={updating === order._id}

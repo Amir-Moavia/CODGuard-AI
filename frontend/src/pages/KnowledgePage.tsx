@@ -89,6 +89,12 @@ export function KnowledgePage() {
                 <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Last crawl job</dt>
                 <dd className="mt-1 break-all font-mono text-xs text-slate-600">{store?.lastCrawlJobId || 'No crawl job recorded'}</dd>
               </div>
+              <div className="py-3">
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Knowledge workflow</dt>
+                <dd className="mt-1 text-xs leading-5 text-slate-600">
+                  Olostep crawl → extracted pages and source URLs → store-owned indexed chunks → relevant retrieval → grounded answer with citations, or human review when evidence is insufficient.
+                </dd>
+              </div>
             </dl>
           </Card>
 
@@ -98,7 +104,7 @@ export function KnowledgePage() {
               <div>
                 <p className="text-xs font-semibold text-sky-900">Safe, read-only knowledge tools</p>
                 <p className="mt-1.5 text-xs leading-5 text-sky-800">
-                  This dashboard searches existing indexed chunks only. The current backend has no API to list every chunk or trigger a crawl, so no Olostep crawl is started here.
+                  Search uses existing chunks belonging to {store?.name || 'this authenticated store'} only. Matching results and their indexed timestamps are shown below; no crawl is triggered and no total-index count is inferred.
                 </p>
               </div>
             </div>

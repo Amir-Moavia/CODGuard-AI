@@ -22,7 +22,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Link } from 'react-router-dom';
-import { listOrders } from '../api/orders';
+import { getDashboardSummary } from '../api/orders';
 import { Card } from '../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/Feedback';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -55,30 +55,13 @@ interface DashboardData {
   recentOrders: Order[];
 }
 
-async function countOrders(filter: { status?: VerificationStatus; riskLevel?: RiskLevel }) {
-  const result = await listOrders({ ...filter, page: 1, limit: 1 });
-  return result.pagination.total;
-}
-
 async function loadDashboardData(): Promise<DashboardData> {
-  const statusCountsPromise = Promise.all(
-    verificationStatuses.map(async (status) => [status, await countOrders({ status })] as const)
-  );
-  const riskLevels: RiskLevel[] = ['LOW', 'MEDIUM', 'HIGH'];
-  const riskCountsPromise = Promise.all(
-    riskLevels.map(async (riskLevel) => [riskLevel, await countOrders({ riskLevel })] as const)
-  );
-  const [total, statusEntries, riskEntries, recentResult] = await Promise.all([
-    countOrders({}),
-    statusCountsPromise,
-    riskCountsPromise,
-    listOrders({ page: 1, limit: 6 }),
-  ]);
+  const summary = await getDashboardSummary();
   return {
-    total,
-    statusCounts: Object.fromEntries(statusEntries) as Record<VerificationStatus, number>,
-    riskCounts: Object.fromEntries(riskEntries) as Record<RiskLevel, number>,
-    recentOrders: recentResult.orders,
+    total: summary.total,
+    statusCounts: summary.statusCounts,
+    riskCounts: summary.riskCounts,
+    recentOrders: summary.recentOrders,
   };
 }
 
@@ -240,7 +223,7 @@ export function DashboardPage() {
           <div className="flex items-start justify-between">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Risk distribution</h2>
-              <p className="mt-1 text-xs text-slate-500">Stored risk assessment levels</p>
+              <p className="mt-1 text-xs text-slate-500">Stored rule-based assessment levels</p>
             </div>
             <span className="rounded-lg bg-rose-50 p-2 text-rose-500"><AlertTriangle size={17} /></span>
           </div>
@@ -265,6 +248,9 @@ export function DashboardPage() {
               </ResponsiveContainer>
             </div>
           )}
+          <p className="mt-2 text-[11px] leading-5 text-slate-500">
+            Bands: Low 0–34 · Medium 35–69 · High 70–100. These explainable rules support review; they are not proof of fraud.
+          </p>
         </Card>
       </section>
 

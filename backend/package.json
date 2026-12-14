@@ -10,8 +10,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "dev:local-demo": "node --env-file=.env.local-demo --watch src/server.js",
     "test": "vitest run",
-    "demo:seed": "node scripts/seed-demo.js"
+    "demo:seed": "node scripts/seed-demo.js",
+    "demo:seed:local": "node --env-file=.env.local-demo scripts/seed-demo.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

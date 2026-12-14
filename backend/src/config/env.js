@@ -1,10 +1,37 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config();
+if (process.env.NODE_ENV !== 'test' && !process.env.DEMO_MONGO_URI) {
+  dotenv.config();
+}
 
 const DEV_FALLBACK_JWT_SECRET = 'dev_jwt_secret_change_in_production_12345';
 const DEFAULT_CLIENT_URL = 'http://localhost:5173';
+
+export function isLocalDemoMongoUri(uri) {
+  if (typeof uri !== 'string' || uri.length === 0) return false;
+
+  try {
+    const parsed = new URL(uri);
+    const searchParams = [...parsed.searchParams.entries()];
+    const directConnectionOnly =
+      searchParams.length === 1 &&
+      searchParams[0][0] === 'directConnection' &&
+      searchParams[0][1] === 'true';
+
+    return (
+      parsed.protocol === 'mongodb:' &&
+      ['127.0.0.1', '[::1]'].includes(parsed.hostname) &&
+      parsed.pathname === '/codguard_demo' &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.hash &&
+      directConnectionOnly
+    );
+  } catch {
+    return false;
+  }
+}
 
 const envSchema = z
   .object({
@@ -12,6 +39,7 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     CLIENT_URL: z.string().url().default(DEFAULT_CLIENT_URL),
     MONGO_URI: z.string().optional().default(''),
+    DEMO_MONGO_URI: z.string().optional().default(''),
     JWT_SECRET: z.string().optional(),
     JWT_EXPIRES_IN: z.string().min(1).default('7d'),
     OLOSTEP_API_KEY: z.string().optional().default(''),
@@ -27,6 +55,11 @@ const envSchema = z
       .regex(/^[a-z0-9][a-z0-9.-]*$/)
       .default('gemini-3.5-flash-lite'),
     WHATSAPP_MODE: z.enum(['SIMULATOR', 'CLOUD_API']).default('SIMULATOR'),
+    WHATSAPP_VERIFY_TOKEN: z.string().optional().default(''),
+    WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
+    WHATSAPP_APP_SECRET: z.string().optional().default(''),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
+    WHATSAPP_API_VERSION: z.string().trim().regex(/^v\d+(?:\.\d+)*$/).default('v22.0'),
     DEMO_MODE: z.enum(['true', 'false']).default('false'),
     DEMO_USER_NAME: z.string().trim().min(1).max(100).default('CODGuard Demo Merchant'),
     DEMO_USER_EMAIL: z.string().trim().email().default('demo@codguard.local'),
@@ -45,6 +78,13 @@ const envSchema = z
     }
 
     if (data.NODE_ENV === 'production') {
+      if (data.DEMO_MODE === 'true') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DEMO_MODE'],
+          message: 'Demo mode is not permitted in production',
+        });
+      }
       if (!data.MONGO_URI || !data.MONGO_URI.trim()) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -89,9 +129,26 @@ const envSchema = z
         });
       }
     }
+
+    if (data.DEMO_MODE === 'true') {
+      if (!data.DEMO_MONGO_URI.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DEMO_MONGO_URI'],
+          message: 'DEMO_MONGO_URI is required when DEMO_MODE=true',
+        });
+      } else if (!isLocalDemoMongoUri(data.DEMO_MONGO_URI)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DEMO_MONGO_URI'],
+          message: 'DEMO_MONGO_URI must target local codguard_demo with directConnection=true',
+        });
+      }
+    }
   })
   .transform((data) => ({
     ...data,
+    MONGO_URI: data.DEMO_MODE === 'true' ? data.DEMO_MONGO_URI : data.MONGO_URI,
     JWT_SECRET:
       data.JWT_SECRET && data.JWT_SECRET.trim().length > 0
         ? data.JWT_SECRET.trim()

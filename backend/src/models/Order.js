@@ -37,6 +37,7 @@ const orderSchema = new mongoose.Schema(
       ],
       isDuplicate: { type: Boolean, default: false },
       duplicateOfOrderId: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+      recommendedAction: { type: String, default: '' },
     },
     rtoCountedAt: { type: Date, default: null },
     verificationStatus: {
@@ -55,6 +56,12 @@ const orderSchema = new mongoose.Schema(
       index: true,
     },
     followUpCount: { type: Number, default: 0 },
+    followUpStatus: {
+      type: String,
+      enum: ['NOT_SCHEDULED', 'PENDING', 'ATTEMPTED', 'SENT', 'FAILED'],
+      default: 'NOT_SCHEDULED',
+      index: true,
+    },
     nextFollowUpAt: { type: Date, default: null, index: true },
     auditLog: [
       {

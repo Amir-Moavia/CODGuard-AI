@@ -103,6 +103,8 @@ describe('Mongoose Models Schema Validation & Indexes', () => {
     });
     await expect(msg.validate()).resolves.toBeUndefined();
     expect(msg.channel).toBe('SIMULATOR');
+    expect(msg.deliveryStatus).toBe('GENERATED');
+    expect(msg.isDemoExample).toBe(false);
 
     const inboundApiMessage = new ConversationMessage({
       orderId: fakeId,
@@ -123,8 +125,10 @@ describe('Mongoose Models Schema Validation & Indexes', () => {
       channel: 'API',
       deliveryStatus: 'GENERATED',
       body: 'Your order has been confirmed.',
+      isDemoExample: true,
     });
     await expect(generatedApiReply.validate()).resolves.toBeUndefined();
+    expect(generatedApiReply.isDemoExample).toBe(true);
   });
 
   it('errorHandler maps Mongo duplicate-key (11000) to 409 DUPLICATE_KEY', () => {

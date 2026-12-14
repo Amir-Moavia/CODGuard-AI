@@ -1,11 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { listOrders } from '../api/orders';
+import { getDashboardSummary } from '../api/orders';
 import { DashboardPage } from '../pages/DashboardPage';
-import { createOrder, createOrderListResponse } from './fixtures';
+import { createOrder } from './fixtures';
 
 vi.mock('../api/orders', () => ({
+  getDashboardSummary: vi.fn(),
   listOrders: vi.fn(),
   getOrder: vi.fn(),
   updateOrderStatus: vi.fn(),
@@ -13,7 +14,7 @@ vi.mock('../api/orders', () => ({
 
 describe('dashboard metrics', () => {
   beforeEach(() => {
-    vi.mocked(listOrders).mockReset();
+    vi.mocked(getDashboardSummary).mockReset();
   });
 
   it('derives KPI cards, charts, and recent orders from backend counts', async () => {
@@ -28,17 +29,11 @@ describe('dashboard metrics', () => {
       NEEDS_HUMAN_REVIEW: 3,
     };
     const riskCounts = { LOW: 22, MEDIUM: 14, HIGH: 6 };
-    vi.mocked(listOrders).mockImplementation(async (filters = {}) => {
-      if (filters.status) {
-        return createOrderListResponse([], 1, statusCounts[filters.status] ?? 0, filters.limit);
-      }
-      if (filters.riskLevel) {
-        return createOrderListResponse([], 1, riskCounts[filters.riskLevel], filters.limit);
-      }
-      if (filters.limit === 6) {
-        return createOrderListResponse([createOrder()], 1, 42, 6);
-      }
-      return createOrderListResponse([], 1, 42, filters.limit);
+    vi.mocked(getDashboardSummary).mockResolvedValue({
+      total: 42,
+      statusCounts,
+      riskCounts,
+      recentOrders: [createOrder()],
     });
 
     render(<MemoryRouter><DashboardPage /></MemoryRouter>);
@@ -52,11 +47,6 @@ describe('dashboard metrics', () => {
     expect(within(within(metricSection).getByText('High risk').parentElement!).getByText('6')).toBeInTheDocument();
     expect(screen.getByText('Recorded RTO orders').previousElementSibling).toHaveTextContent('2');
     expect(await screen.findByText('DEMO-ORDER-001')).toBeInTheDocument();
-    expect(listOrders).toHaveBeenCalledWith({
-      status: 'PENDING_VERIFICATION',
-      page: 1,
-      limit: 1,
-    });
-    expect(listOrders).toHaveBeenCalledWith({ riskLevel: 'HIGH', page: 1, limit: 1 });
+    expect(getDashboardSummary).toHaveBeenCalledOnce();
   });
 });

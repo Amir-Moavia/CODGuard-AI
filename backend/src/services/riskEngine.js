@@ -2,7 +2,12 @@ import { validateAddressCompleteness } from '../utils/addressValidator.js';
 import { normalizePakistaniPhoneNumber } from '../utils/phoneNormalizer.js';
 
 export const DEFAULT_HIGH_VALUE_THRESHOLD_PKR = 15000;
+export const DEFAULT_VELOCITY_ORDER_THRESHOLD = 3;
 export const MAX_RISK_SCORE = 100;
+export const RISK_LEVEL_THRESHOLDS = Object.freeze({
+  MEDIUM: 35,
+  HIGH: 70,
+});
 
 const RISK_RULES = {
   invalidPhone: {
@@ -24,11 +29,6 @@ const RISK_RULES = {
     code: 'DUPLICATE_ORDER',
     points: 35,
     message: 'A similar recent order exists for this phone number.',
-  },
-  velocity: {
-    code: 'ORDER_VELOCITY',
-    points: 25,
-    message: 'At least three orders from this phone fall within the configured time window.',
   },
   historicalRto: {
     code: 'CUSTOMER_RTO_HISTORY',
@@ -62,7 +62,23 @@ export function classifyRiskLevel(score) {
   if (!Number.isSafeInteger(score) || score < 0 || score > MAX_RISK_SCORE) {
     throw new TypeError(`score must be an integer between 0 and ${MAX_RISK_SCORE}`);
   }
-  return score >= 70 ? 'HIGH' : score >= 35 ? 'MEDIUM' : 'LOW';
+  return score >= RISK_LEVEL_THRESHOLDS.HIGH
+    ? 'HIGH'
+    : score >= RISK_LEVEL_THRESHOLDS.MEDIUM
+      ? 'MEDIUM'
+      : 'LOW';
+}
+
+function recommendMerchantAction(level, reasons) {
+  if (level === 'HIGH') {
+    return 'Pause dispatch and manually verify the order details with the customer.';
+  }
+  if (level === 'MEDIUM') {
+    return 'Review the flagged details and confirm the order before dispatch.';
+  }
+  return reasons.length
+    ? 'Complete standard verification and check the flagged detail before dispatch.'
+    : 'Proceed with standard verification; no elevated risk signals were detected.';
 }
 
 export function assessOrderRisk({
@@ -73,6 +89,7 @@ export function assessOrderRisk({
   customerRtoCount = 0,
   duplicateDetection = {},
   recentOrderCount = 1,
+  velocityOrderThreshold = DEFAULT_VELOCITY_ORDER_THRESHOLD,
 } = {}) {
   isValidNonNegativeNumber(totalAmountPKR, 'totalAmountPKR');
   isValidNonNegativeNumber(highValueThresholdPKR, 'highValueThresholdPKR');
@@ -84,6 +101,9 @@ export function assessOrderRisk({
     throw new TypeError(
       'recentOrderCount must be a positive safe integer including the candidate'
     );
+  }
+  if (!Number.isSafeInteger(velocityOrderThreshold) || velocityOrderThreshold < 2) {
+    throw new TypeError('velocityOrderThreshold must be an integer of at least 2');
   }
   if (!duplicateDetection || typeof duplicateDetection !== 'object') {
     throw new TypeError('duplicateDetection must be an object');
@@ -110,7 +130,14 @@ export function assessOrderRisk({
   if (!isAddressComplete(shippingAddress)) addReason(RISK_RULES.incompleteAddress);
   if (totalAmountPKR >= highValueThresholdPKR) addReason(RISK_RULES.highValue);
   if (isDuplicate) addReason(RISK_RULES.duplicate);
-  if (recentOrderCount >= 3) addReason(RISK_RULES.velocity);
+  // A direct duplicate is the stronger signal for the same recent-order window.
+  if (!isDuplicate && recentOrderCount >= velocityOrderThreshold) {
+    addReason({
+      code: 'ORDER_VELOCITY',
+      points: 25,
+      message: `At least ${velocityOrderThreshold} orders from this phone fall within the configured time window and no direct duplicate was matched.`,
+    });
+  }
   if (customerRtoCount >= 1) addReason(RISK_RULES.historicalRto);
 
   const score = Math.min(
@@ -123,6 +150,7 @@ export function assessOrderRisk({
     score,
     level,
     reasons,
+    recommendedAction: recommendMerchantAction(level, reasons),
     isDuplicate,
     duplicateOfOrderId,
   };

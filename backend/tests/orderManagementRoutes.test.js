@@ -252,6 +252,31 @@ describe('authenticated order management routes', () => {
     });
   });
 
+  it('allows demo accounts to update orders in their isolated demo store', async () => {
+    vi.spyOn(User, 'findById').mockImplementation((userId) => ({
+      select: vi.fn().mockResolvedValue({
+        _id: userId,
+        isDemo: true,
+        storeId: firstStoreId,
+      }),
+    }));
+    const order = { _id: orderId, verificationStatus: 'CONFIRMED' };
+    updateOrderStatus.mockResolvedValue(order);
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${tokenFor(firstUserId)}`)
+      .send({ status: 'CONFIRMED' });
+
+    expect(response.status).toBe(200);
+    expect(updateOrderStatus).toHaveBeenCalledWith({
+      storeId: firstStoreId,
+      orderId: orderId.toString(),
+      status: 'CONFIRMED',
+      actor: firstUserId.toString(),
+    });
+  });
+
   it('rejects invalid status and order ID values', async () => {
     authorizeUsers();
 

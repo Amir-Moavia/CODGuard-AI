@@ -68,7 +68,7 @@ describe('human review and store knowledge pages', () => {
     renderWithSession(<ReviewPage />);
     expect(await screen.findByText('DEMO-ORDER-001')).toBeInTheDocument();
     expect(screen.getByText('Knowledge evidence was not sufficient.')).toBeInTheDocument();
-    expect(screen.getByText(/Customer message history and AI confidence are not exposed/)).toBeInTheDocument();
+    expect(screen.getByText(/Open the order to review its persisted conversation/)).toBeInTheDocument();
     expect(listOrders).toHaveBeenCalledWith({
       status: 'NEEDS_HUMAN_REVIEW',
       page: 1,
@@ -101,7 +101,7 @@ describe('human review and store knowledge pages', () => {
     expect(searchKnowledge).toHaveBeenCalledWith('delivery time', 'DELIVERY');
     expect(screen.getByRole('link', { name: 'Open source' })).toHaveAttribute('href', 'https://store.example/delivery');
     expect(screen.getByText('Completed')).toBeInTheDocument();
-    expect(screen.getByText(/no API to list every chunk or trigger a crawl/i)).toBeInTheDocument();
+    expect(screen.getByText(/no total-index count is inferred/i)).toBeInTheDocument();
   });
 
   it('displays knowledge search errors and empty results without creating fake content', async () => {

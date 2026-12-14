@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { env } from '../config/env.js';
+import { env, isLocalDemoMongoUri } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { Customer } from '../models/Customer.js';
 import { Order } from '../models/Order.js';
@@ -48,13 +48,13 @@ const DEMO_ORDER_TEMPLATES = [
   {
     externalOrderId: 'CODGUARD-DEMO-003',
     customerName: 'Demo Customer 03',
-    phone: '03220000003',
+    phone: '03220000011',
     shippingAddress: 'House 28, Street 9, G-11, Islamabad',
     items: [{ name: 'Demo Running Shoes', sku: 'DEMO-SHOES-03', quantity: 1, pricePKR: 6800 }],
     totalAmountPKR: 6800,
     desiredStatus: 'PENDING_VERIFICATION',
     rtoCount: 0,
-    createdDaysAgo: 3,
+    createdDaysAgo: 0,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-004',
@@ -87,18 +87,18 @@ const DEMO_ORDER_TEMPLATES = [
     totalAmountPKR: 18500,
     desiredStatus: 'RTO',
     rtoCount: 1,
-    createdDaysAgo: 6,
+    createdDaysAgo: 0,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-007',
     customerName: 'Demo Customer 07',
-    phone: '03660000007',
+    phone: '03550000006',
     shippingAddress: 'Shop 3, Main Bazaar, Faisalabad',
     items: [{ name: 'Demo Sports Shoes', sku: 'DEMO-SHOES-07', quantity: 1, pricePKR: 7900 }],
     totalAmountPKR: 7900,
     desiredStatus: 'AWAITING_REPLY',
     rtoCount: 0,
-    createdDaysAgo: 7,
+    createdDaysAgo: 0,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-008',
@@ -114,13 +114,13 @@ const DEMO_ORDER_TEMPLATES = [
   {
     externalOrderId: 'CODGUARD-DEMO-009',
     customerName: 'Demo Customer 09',
-    phone: '03000000009',
+    phone: '03220000011',
     shippingAddress: 'House 44, Johar Town, Lahore',
     items: [{ name: 'Demo Lawn Shirt', sku: 'DEMO-SHIRT-09', quantity: 1, pricePKR: 4500 }],
     totalAmountPKR: 4500,
     desiredStatus: 'CONFIRMED',
     rtoCount: 0,
-    createdDaysAgo: 9,
+    createdDaysAgo: 0,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-010',
@@ -142,18 +142,18 @@ const DEMO_ORDER_TEMPLATES = [
     totalAmountPKR: 5500,
     desiredStatus: 'CONFIRMED',
     rtoCount: 0,
-    createdDaysAgo: 11,
+    createdDaysAgo: 0,
   },
   {
     externalOrderId: 'CODGUARD-DEMO-012',
     customerName: 'Demo Customer 12',
-    phone: '03330000012',
+    phone: '03550000006',
     shippingAddress: 'Street 2, Model Town, Gujranwala',
     items: [{ name: 'Demo Eid Collection', sku: 'DEMO-EID-12', quantity: 1, pricePKR: 26000 }],
     totalAmountPKR: 26000,
     desiredStatus: 'NEEDS_HUMAN_REVIEW',
     rtoCount: 1,
-    createdDaysAgo: 12,
+    createdDaysAgo: 0,
   },
 ];
 const DEMO_ORDER_COUNT = DEMO_ORDER_TEMPLATES.length;
@@ -211,6 +211,13 @@ export const orderIdParamsSchema = z
 
 export const updateOrderStatusBodySchema = z
   .object({
+    status: z.enum(ORDER_STATUS_VALUES),
+  })
+  .strict();
+
+export const bulkOrderStatusBodySchema = z
+  .object({
+    orderIds: z.array(z.string().regex(ORDER_ID_PATTERN)).min(1).max(100),
     status: z.enum(ORDER_STATUS_VALUES),
   })
   .strict();
@@ -375,7 +382,11 @@ export async function createOrder({
         shippingAddress,
         totalAmountPKR: data.totalAmountPKR,
         highValueThresholdPKR,
-        customerRtoCount: customer.rtoCount ?? 0,
+        customerRtoCount: Math.max(
+          0,
+          (customer.rtoCount ?? 0) -
+            (source === DEMO_SEED_SOURCE && demoMetadata?.desiredStatus === 'RTO' ? 1 : 0)
+        ),
         duplicateDetection,
         recentOrderCount: velocity.ordersIncludingCandidate,
       });
@@ -397,6 +408,9 @@ export async function createOrder({
               source === DEMO_SEED_SOURCE
                 ? (demoMetadata?.desiredStatus || 'PENDING_VERIFICATION')
                 : 'PENDING_VERIFICATION',
+            ...(source === DEMO_SEED_SOURCE && demoMetadata?.desiredStatus === 'RTO'
+              ? { rtoCountedAt: now }
+              : {}),
             ...(source === DEMO_SEED_SOURCE && Number.isInteger(demoMetadata?.createdDaysAgo)
               ? {
                   createdAt: new Date(now.getTime() - demoMetadata.createdDaysAgo * 24 * 60 * 60 * 1000),
@@ -436,7 +450,28 @@ export async function createOrder({
 }
 
 export async function seedDemoOrders({ storeId } = {}) {
+  if (
+    env.DEMO_MODE !== 'true' ||
+    env.NODE_ENV === 'production' ||
+    !isLocalDemoMongoUri(env.MONGO_URI)
+  ) {
+    throw new AppError(
+      'Demo order seeding requires demo mode and the isolated local codguard_demo database',
+      403,
+      'DEMO_DATABASE_NOT_ISOLATED'
+    );
+  }
+
   const validatedStoreId = validateStoreId(storeId);
+  const store = await Store.findById(validatedStoreId).select('isDemo').lean();
+  if (!store?.isDemo) {
+    throw new AppError(
+      'Demo orders can only be seeded into the isolated demo store',
+      403,
+      'DEMO_STORE_NOT_ISOLATED'
+    );
+  }
+
   const seeds = DEMO_ORDER_TEMPLATES.map((orderData) => ({
     orderData,
     phoneNormalized: normalizePakistaniPhoneNumber(orderData.phone),
@@ -448,7 +483,7 @@ export async function seedDemoOrders({ storeId } = {}) {
       storeId: validatedStoreId,
       externalOrderId: { $in: externalOrderIds },
     })
-      .select('externalOrderId auditLog')
+      .select('externalOrderId phoneNormalized verificationStatus rtoCountedAt auditLog')
       .lean(),
     Customer.find({
       storeId: validatedStoreId,
@@ -463,6 +498,11 @@ export async function seedDemoOrders({ storeId } = {}) {
   const existingPhoneNumbers = new Set(
     existingCustomers.map(({ phoneNormalized }) => phoneNormalized)
   );
+  const existingDemoPhoneNumbers = new Set(
+    existingOrders
+      .filter((order) => order.auditLog?.some(({ action }) => action === DEMO_SEED_AUDIT_ACTION))
+      .map(({ phoneNormalized }) => phoneNormalized)
+  );
 
   let createdCount = 0;
   let alreadyPresentCount = 0;
@@ -474,13 +514,37 @@ export async function seedDemoOrders({ storeId } = {}) {
     if (existingOrder) {
       if (existingOrder.auditLog?.some(({ action }) => action === DEMO_SEED_AUDIT_ACTION)) {
         alreadyPresentCount += 1;
+        if (existingOrder.verificationStatus !== seed.orderData.desiredStatus) {
+          await Order.updateOne(
+            { _id: existingOrder._id, storeId: validatedStoreId },
+            {
+              $set: {
+                verificationStatus: seed.orderData.desiredStatus,
+                ...(seed.orderData.desiredStatus === 'RTO'
+                  ? { rtoCountedAt: existingOrder.rtoCountedAt || new Date() }
+                  : {}),
+              },
+              $push: {
+                auditLog: {
+                  action: 'DEMO_STATUS_RESET',
+                  actor: 'SYSTEM',
+                  note: `Demonstration status reset to ${seed.orderData.desiredStatus}`,
+                  timestamp: new Date(),
+                },
+              },
+            }
+          );
+        }
       } else {
         skippedCount += 1;
       }
       continue;
     }
 
-    if (existingPhoneNumbers.has(seed.phoneNormalized)) {
+    if (
+      existingPhoneNumbers.has(seed.phoneNormalized) &&
+      !existingDemoPhoneNumbers.has(seed.phoneNormalized)
+    ) {
       skippedCount += 1;
       continue;
     }
@@ -533,6 +597,126 @@ export async function seedDemoOrders({ storeId } = {}) {
     skippedCount,
     orders: createdOrders,
   };
+}
+
+export async function bulkUpdateOrderStatus({ storeId, orderIds, status, actor } = {}) {
+  const validatedStoreId = validateStoreId(storeId);
+  const parsed = bulkOrderStatusBodySchema.safeParse({ orderIds, status });
+  if (!parsed.success) {
+    throw new AppError('Bulk order update is invalid', 400, 'INVALID_BULK_ORDER_UPDATE');
+  }
+
+  const results = [];
+  for (const orderId of parsed.data.orderIds) {
+    try {
+      const order = await updateOrderStatus({
+        storeId: validatedStoreId,
+        orderId,
+        status: parsed.data.status,
+        actor,
+      });
+      results.push({ orderId, status: order.verificationStatus, updated: true });
+    } catch (error) {
+      results.push({
+        orderId,
+        updated: false,
+        code: error?.code || 'ORDER_UPDATE_FAILED',
+      });
+    }
+  }
+  return {
+    requestedCount: results.length,
+    updatedCount: results.filter((result) => result.updated).length,
+    results,
+  };
+}
+
+export async function runFollowUpCycle({ storeId } = {}) {
+  const validatedStoreId = validateStoreId(storeId);
+  const store = await Store.findById(validatedStoreId).select('settings').lean();
+  const intervalMinutes = store?.settings?.followUpIntervalMinutes ?? 30;
+  const maxFollowUps = store?.settings?.maxFollowUps ?? 2;
+  const now = new Date();
+  const dueOrders = await Order.find({
+    storeId: validatedStoreId,
+    verificationStatus: { $in: ['PENDING_VERIFICATION', 'AWAITING_REPLY', 'CLARIFICATION_NEEDED'] },
+    nextFollowUpAt: null,
+    $and: [
+      { $or: [{ followUpStatus: 'NOT_SCHEDULED' }, { followUpStatus: { $exists: false } }] },
+      { $or: [{ followUpCount: { $lt: maxFollowUps } }, { followUpCount: { $exists: false } }] },
+    ],
+  })
+    .select('_id followUpCount verificationStatus followUpStatus nextFollowUpAt')
+    .limit(100)
+    .lean();
+
+  let scheduledCount = 0;
+  for (const order of dueOrders) {
+    const result = await Order.updateOne(
+      {
+        _id: order._id,
+        storeId: validatedStoreId,
+        nextFollowUpAt: null,
+        verificationStatus: { $in: ['PENDING_VERIFICATION', 'AWAITING_REPLY', 'CLARIFICATION_NEEDED'] },
+        $or: [{ followUpStatus: 'NOT_SCHEDULED' }, { followUpStatus: { $exists: false } }],
+      },
+      {
+        $set: {
+          followUpStatus: 'PENDING',
+          nextFollowUpAt: new Date(now.getTime() + intervalMinutes * 60 * 1000),
+        },
+        $push: {
+          auditLog: {
+            action: 'FOLLOW_UP_SCHEDULED',
+            actor: 'SYSTEM',
+            note: 'Follow-up scheduled; outbound delivery is not configured',
+            timestamp: now,
+          },
+        },
+      }
+    );
+    if (result.modifiedCount === 1) scheduledCount += 1;
+  }
+  return {
+    scheduledCount,
+    deliveryStatus: 'PENDING',
+    deliveryImplemented: false,
+    nextRunAfterMinutes: intervalMinutes,
+  };
+}
+
+export async function getDashboardSummary({ storeId } = {}) {
+  const validatedStoreId = validateStoreId(storeId);
+  const [statusRows, riskRows, total, recentOrders] = await Promise.all([
+    Order.aggregate([
+      { $match: { storeId: validatedStoreId } },
+      { $group: { _id: '$verificationStatus', count: { $sum: 1 } } },
+    ]),
+    Order.aggregate([
+      { $match: { storeId: validatedStoreId } },
+      { $group: { _id: '$riskAssessment.level', count: { $sum: 1 } } },
+    ]),
+    Order.countDocuments({ storeId: validatedStoreId }),
+    Order.find({ storeId: validatedStoreId })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(6)
+      .lean(),
+  ]);
+
+  const statusCounts = Object.fromEntries(
+    ORDER_STATUS_VALUES.map((status) => [
+      status,
+      statusRows.find((row) => row._id === status)?.count ?? 0,
+    ])
+  );
+  const riskCounts = Object.fromEntries(
+    RISK_LEVEL_VALUES.map((riskLevel) => [
+      riskLevel,
+      riskRows.find((row) => row._id === riskLevel)?.count ?? 0,
+    ])
+  );
+
+  return { total, statusCounts, riskCounts, recentOrders };
 }
 
 export async function listOrders(options = {}) {

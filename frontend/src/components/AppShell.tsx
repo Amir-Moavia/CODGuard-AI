@@ -69,7 +69,7 @@ export function AppShell() {
         {user?.isDemo && (
           <div className="mx-4 mt-4 rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-2.5">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">DEMO ENVIRONMENT</p>
-            <p className="mt-1 text-[11px] leading-4 text-amber-100/80">Sample merchant data · read-only</p>
+            <p className="mt-1 text-[11px] leading-4 text-amber-100/80">Sample merchant data · actions are isolated</p>
           </div>
         )}
         <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-6">

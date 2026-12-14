@@ -3,6 +3,7 @@ import {
   assessOrderRisk,
   classifyRiskLevel,
   DEFAULT_HIGH_VALUE_THRESHOLD_PKR,
+  RISK_LEVEL_THRESHOLDS,
 } from '../src/services/riskEngine.js';
 
 const validInput = {
@@ -20,6 +21,7 @@ describe('assessOrderRisk', () => {
       score: 0,
       level: 'LOW',
       reasons: [],
+      recommendedAction: 'Proceed with standard verification; no elevated risk signals were detected.',
       isDuplicate: false,
       duplicateOfOrderId: null,
     });
@@ -64,7 +66,7 @@ describe('assessOrderRisk', () => {
       { recentOrderCount: 3 },
       'ORDER_VELOCITY',
       25,
-      'At least three orders from this phone fall within the configured time window.',
+      'At least 3 orders from this phone fall within the configured time window and no direct duplicate was matched.',
     ],
     [
       'historical RTO',
@@ -100,6 +102,24 @@ describe('assessOrderRisk', () => {
     );
   });
 
+  it('treats missing phone and address information as explicit factors and stays deterministic', () => {
+    const assessment = assessOrderRisk({
+      ...validInput,
+      phone: '',
+      shippingAddress: undefined,
+    });
+
+    expect(assessment.reasons).toEqual([
+      expect.objectContaining({ code: 'INVALID_PHONE', points: 40 }),
+      expect.objectContaining({ code: 'INCOMPLETE_ADDRESS', points: 25 }),
+    ]);
+    expect(assessOrderRisk({
+      ...validInput,
+      phone: '',
+      shippingAddress: undefined,
+    })).toEqual(assessment);
+  });
+
   it('adds all applicable reasons and caps the score at 100', () => {
     const assessment = assessOrderRisk({
       ...validInput,
@@ -118,10 +138,41 @@ describe('assessOrderRisk', () => {
       'INCOMPLETE_ADDRESS',
       'HIGH_VALUE_COD',
       'DUPLICATE_ORDER',
-      'ORDER_VELOCITY',
       'CUSTOMER_RTO_HISTORY',
     ]);
-    expect(assessment.reasons.reduce((sum, { points }) => sum + points, 0)).toBe(175);
+    expect(assessment.reasons.reduce((sum, { points }) => sum + points, 0)).toBe(150);
+    expect(assessment.recommendedAction).toBe(
+      'Pause dispatch and manually verify the order details with the customer.'
+    );
+  });
+
+  it('does not count the same recent order as both a duplicate and a velocity signal', () => {
+    const assessment = assessOrderRisk({
+      ...validInput,
+      duplicateDetection: { isDuplicate: true, duplicateOfOrderId: 'prior-id' },
+      recentOrderCount: 3,
+    });
+
+    expect(assessment.reasons.map(({ code }) => code)).toEqual(['DUPLICATE_ORDER']);
+    expect(assessment.score).toBe(35);
+  });
+
+  it('returns a review recommendation for medium risk and uses explicit bands', () => {
+    expect(RISK_LEVEL_THRESHOLDS).toEqual({ MEDIUM: 35, HIGH: 70 });
+    expect(assessOrderRisk({ ...validInput, customerRtoCount: 1 })).toMatchObject({
+      score: 30,
+      level: 'LOW',
+      recommendedAction: 'Complete standard verification and check the flagged detail before dispatch.',
+    });
+    expect(assessOrderRisk({
+      ...validInput,
+      customerRtoCount: 1,
+      recentOrderCount: 3,
+    })).toMatchObject({
+      score: 55,
+      level: 'MEDIUM',
+      recommendedAction: 'Review the flagged details and confirm the order before dispatch.',
+    });
   });
 
   it('preserves the matching order reference and reports duplicate state', () => {
@@ -154,5 +205,6 @@ describe('assessOrderRisk', () => {
     );
     expect(() => assessOrderRisk({ ...validInput, customerRtoCount: -1 })).toThrow(TypeError);
     expect(() => assessOrderRisk({ ...validInput, recentOrderCount: 0 })).toThrow(TypeError);
+    expect(() => assessOrderRisk({ ...validInput, velocityOrderThreshold: 1 })).toThrow(TypeError);
   });
 });

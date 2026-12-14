@@ -100,6 +100,7 @@ describe('createOrder service', () => {
             score: 0,
             level: 'LOW',
             reasons: [],
+            recommendedAction: 'Proceed with standard verification; no elevated risk signals were detected.',
             isDuplicate: false,
             duplicateOfOrderId: null,
           },
@@ -159,7 +160,7 @@ describe('createOrder service', () => {
       })
     );
     expect(Order.create.mock.calls[0][0][0].riskAssessment).toEqual({
-      score: 100,
+      score: 85,
       level: 'HIGH',
       reasons: [
         {
@@ -173,16 +174,12 @@ describe('createOrder service', () => {
           message: 'A similar recent order exists for this phone number.',
         },
         {
-          code: 'ORDER_VELOCITY',
-          points: 25,
-          message: 'At least three orders from this phone fall within the configured time window.',
-        },
-        {
           code: 'CUSTOMER_RTO_HISTORY',
           points: 30,
           message: 'Customer has at least one historical return-to-origin order.',
         },
       ],
+      recommendedAction: 'Pause dispatch and manually verify the order details with the customer.',
       isDuplicate: true,
       duplicateOfOrderId: duplicateOrderId,
     });

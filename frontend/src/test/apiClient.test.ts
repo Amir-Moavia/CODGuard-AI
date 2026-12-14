@@ -9,7 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { getCurrentUser, login, register } from '../api/auth';
 import { searchKnowledge } from '../api/knowledge';
 import { apiClient, resolveApiBaseUrl } from '../api/client';
-import { getOrder, listOrders, updateOrderStatus } from '../api/orders';
+import {
+  getOrder,
+  listOrders,
+  simulateOrderConversation,
+  updateOrderStatus,
+} from '../api/orders';
 import { createOrder, createOrderListResponse, testCurrentUser } from './fixtures';
 
 function responseData(url = ''): unknown {
@@ -18,6 +23,17 @@ function responseData(url = ''): unknown {
   }
   if (url === '/auth/me') return testCurrentUser;
   if (url === '/orders') return createOrderListResponse([createOrder()]);
+  if (url?.endsWith('/conversation')) {
+    return {
+      orderId: '64b000000000000000000001',
+      intent: 'QUESTION',
+      confidence: 0.9,
+      response: 'Delivery information found.',
+      citations: [],
+      orderStatus: 'AWAITING_REPLY',
+      escalated: false,
+    };
+  }
   if (url?.startsWith('/orders/')) return { order: createOrder() };
   if (url === '/stores/current/knowledge/search') {
     return { results: [{ _id: 'chunk-1', sourceUrl: 'https://store.example', title: 'FAQ', category: 'FAQ', content: 'Returns are accepted.' }] };
@@ -93,12 +109,14 @@ describe('backend API client contracts', () => {
     await listOrders({ status: 'CONFIRMED', riskLevel: 'HIGH', search: 'ORD-1', page: 2, limit: 10 });
     await getOrder(orderId);
     const updated = await updateOrderStatus(orderId, 'CANCELLED');
+    await simulateOrderConversation(orderId, 'Do you deliver to Lahore?');
     await searchKnowledge('return period', 'RETURNS');
 
     expect(adapter.mock.calls.map(([config]) => [config.method, config.url])).toEqual([
       ['get', '/orders'],
       ['get', `/orders/${orderId}`],
       ['patch', `/orders/${orderId}/status`],
+      ['post', `/orders/${orderId}/conversation`],
       ['get', '/stores/current/knowledge/search'],
     ]);
     expect(adapter.mock.calls[0]?.[0].params).toEqual({
@@ -109,7 +127,10 @@ describe('backend API client contracts', () => {
       limit: 10,
     });
     expect(JSON.parse(adapter.mock.calls[2]?.[0].data as string)).toEqual({ status: 'CANCELLED' });
-    expect(adapter.mock.calls[3]?.[0].params).toEqual({
+    expect(JSON.parse(adapter.mock.calls[3]?.[0].data as string)).toEqual({
+      message: 'Do you deliver to Lahore?',
+    });
+    expect(adapter.mock.calls[4]?.[0].params).toEqual({
       q: 'return period',
       category: 'RETURNS',
       limit: 20,

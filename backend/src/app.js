@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import storeKnowledgeRoutes from './routes/storeKnowledgeRoutes.js';
+import whatsappRoutes from './routes/whatsappRoutes.js';
 
 const app = express();
 
@@ -17,6 +18,7 @@ app.use(
     credentials: true,
   })
 );
+app.use('/api/whatsapp', whatsappRoutes);
 app.use(express.json({ limit: '1mb' }));
 
 // Liveness probe: confirms Express process is running

@@ -193,12 +193,13 @@ async function updateClarifiedAddress({ order, orderId, storeId, address }) {
   return updatedOrder;
 }
 
-async function saveInboundMessage({ orderId, storeId, message }) {
+async function saveInboundMessage({ orderId, storeId, message, channel, whatsappMessageId }) {
   return ConversationMessage.create({
     orderId,
     storeId,
     direction: 'INBOUND',
-    channel: 'API',
+    channel,
+    ...(whatsappMessageId ? { whatsappMessageId } : {}),
     deliveryStatus: 'RECEIVED',
     body: message,
     detectedIntent: 'N/A',
@@ -401,7 +402,13 @@ async function processQuestion({
   });
 }
 
-export async function processCustomerMessage({ storeId, orderId: orderIdInput, message: messageInput } = {}) {
+export async function processCustomerMessage({
+  storeId,
+  orderId: orderIdInput,
+  message: messageInput,
+  channel = 'API',
+  whatsappMessageId,
+} = {}) {
   const validatedStoreId = validateStoreId(storeId);
   const params = customerMessageParamsSchema.safeParse({ orderId: orderIdInput });
   if (!params.success) {
@@ -410,6 +417,9 @@ export async function processCustomerMessage({ storeId, orderId: orderIdInput, m
   const body = customerMessageBodySchema.safeParse({ message: messageInput });
   if (!body.success) {
     throw new AppError('Customer message is invalid', 400, 'INVALID_CUSTOMER_MESSAGE');
+  }
+  if (!['API', 'WHATSAPP_CLOUD'].includes(channel)) {
+    throw new AppError('Conversation channel is invalid', 400, 'INVALID_CONVERSATION_CHANNEL');
   }
   const orderId = new mongoose.Types.ObjectId(params.data.orderId);
 
@@ -448,6 +458,8 @@ export async function processCustomerMessage({ storeId, orderId: orderIdInput, m
     orderId,
     storeId: validatedStoreId,
     message,
+    channel,
+    whatsappMessageId,
   });
 
   let classification;

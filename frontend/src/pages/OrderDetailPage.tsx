@@ -7,13 +7,20 @@ import {
   MessageSquareText,
   Package,
   Phone,
+  Send,
   ShieldAlert,
   UserRound,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getOrder, updateOrderStatus } from '../api/orders';
+import {
+  getOrder,
+  getOrderConversation,
+  simulateOrderConversation,
+  updateOrderStatus,
+  type ConversationMessage,
+} from '../api/orders';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { ErrorState, Skeleton } from '../components/ui/Feedback';
@@ -23,7 +30,6 @@ import type { Order, VerificationStatus } from '../types/api';
 import { errorMessage } from '../utils/errors';
 import { formatCurrency, formatDate, formatLabel } from '../utils/format';
 import { useAuth } from '../auth/AuthContext';
-
 const canResolve = (status: VerificationStatus) => [
   'PENDING_VERIFICATION',
   'AWAITING_REPLY',
@@ -62,12 +68,22 @@ export function OrderDetailPage() {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [conversation, setConversation] = useState<ConversationMessage[]>([]);
+  const [customerMessage, setCustomerMessage] = useState('');
+  const [sendingSimulation, setSendingSimulation] = useState(false);
+  const [simulationNotice, setSimulationNotice] = useState('');
+  const [simulationError, setSimulationError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      setOrder(await getOrder(orderId));
+      const [loadedOrder, loadedConversation] = await Promise.all([
+        getOrder(orderId),
+        getOrderConversation(orderId),
+      ]);
+      setOrder(loadedOrder);
+      setConversation(loadedConversation);
     } catch (requestError) {
       setError(errorMessage(requestError, 'Order details could not be loaded.'));
     } finally {
@@ -90,6 +106,41 @@ export function OrderDetailPage() {
       setActionError(errorMessage(requestError, 'Order status could not be updated.'));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function simulateCustomerMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = customerMessage.trim();
+    if (!order || !message || sendingSimulation) return;
+
+    setSendingSimulation(true);
+    setSimulationNotice('');
+    setSimulationError('');
+    try {
+      const result = await simulateOrderConversation(order._id, message);
+      setCustomerMessage('');
+      setSimulationNotice(
+        `${result.escalated
+          ? 'The workflow escalated this message for human review. No reply was sent.'
+          : `The ${formatLabel(result.intent).toLowerCase()} response was generated. No reply was sent.`} ${result.response}`
+      );
+      try {
+        const [updatedOrder, updatedConversation] = await Promise.all([
+          getOrder(order._id),
+          getOrderConversation(order._id),
+        ]);
+        setOrder(updatedOrder);
+        setConversation(updatedConversation);
+      } catch (requestError) {
+        setSimulationError(
+          `The workflow completed, but the updated transcript could not be loaded: ${errorMessage(requestError, 'Refresh the page to view it.')}`
+        );
+      }
+    } catch (requestError) {
+      setSimulationError(errorMessage(requestError, 'The conversation simulation could not be completed.'));
+    } finally {
+      setSendingSimulation(false);
     }
   }
 
@@ -124,14 +175,14 @@ export function OrderDetailPage() {
       </Link>
       {isDemo && (
         <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
-          DEMO MODE — Sample merchant data. Orders and customers are fictional, and protected demo actions are read-only.
+          DEMO MODE — Sample merchant data. Orders and customers are fictional, and actions are isolated to the demo store.
         </div>
       )}
       <PageHeader
         title={order.externalOrderId}
         description={`Order created ${formatDate(order.createdAt)} · ID ${order._id}`}
         action={
-          !isDemo && canResolve(order.verificationStatus) ? (
+          canResolve(order.verificationStatus) ? (
             <div className="flex gap-2">
               <Button variant="success" loading={saving} icon={<Check size={15} />} onClick={() => void changeStatus('CONFIRMED')}>
                 Confirm order
@@ -161,7 +212,7 @@ export function OrderDetailPage() {
           <div>
             <p className="text-sm font-semibold">This order is escalated for human review.</p>
             <p className="mt-1 text-xs leading-5 text-indigo-800">
-              The backend marks the order as requiring attention. It does not expose the escalation reason, message transcript, or AI confidence through the available read endpoints.
+              Review the customer messages and any available citations below before deciding. A generated answer is not proof of delivery and is not sent automatically.
             </p>
           </div>
         </div>
@@ -220,7 +271,13 @@ export function OrderDetailPage() {
           </Card>
 
           <Card className="p-5 sm:p-6">
-            <SectionTitle icon={ShieldAlert} title="Risk assessment" subtitle="Stored rule-based assessment" />
+            <SectionTitle icon={ShieldAlert} title="Risk assessment" subtitle="Deterministic rules; a decision-support signal, not a fraud verdict" />
+            <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 px-3.5 py-3">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-600">Recommended merchant action</p>
+              <p className="mt-1 text-xs leading-5 text-indigo-950">
+                {order.riskAssessment.recommendedAction || 'No recommendation was recorded for this assessment.'}
+              </p>
+            </div>
             {order.riskAssessment.reasons.length ? (
               <ul className="space-y-3">
                 {order.riskAssessment.reasons.map((reason, index) => (
@@ -246,23 +303,91 @@ export function OrderDetailPage() {
 
         <div className="space-y-5">
           <Card className="p-5 sm:p-6">
-            <SectionTitle icon={MessageSquareText} title="Conversation & AI review" subtitle="Conversation retrieval is not available in the current API" />
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5">
-              <p className="text-sm font-semibold text-slate-700">Conversation history is not exposed yet</p>
-              <p className="mt-1.5 text-xs leading-5 text-slate-500">
-                The backend accepts a customer message for AI processing, but has no read endpoint for persisted messages or their classifications. This dashboard does not submit messages or call Gemini.
+            <SectionTitle icon={MessageSquareText} title="Conversation & AI review" subtitle="Persisted inbound and outbound messages" />
+            <p className="mb-3 text-[11px] leading-5 text-slate-500">
+              Preloaded demo examples are labeled. Other generated replies have not been transmitted to the customer; citations link to supporting store knowledge when present.
+            </p>
+            <form onSubmit={simulateCustomerMessage} className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <label htmlFor="customer-message-simulation" className="text-xs font-semibold text-slate-800">
+                Simulate a customer message
+              </label>
+              <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                Submitting runs the existing conversation workflow and may use your configured AI provider. It does not send WhatsApp or other outbound messages.
               </p>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Latest intent</p>
-                <p className="mt-1.5 text-xs font-medium text-slate-600">Not exposed by API</p>
+              <textarea
+                id="customer-message-simulation"
+                value={customerMessage}
+                onChange={(event) => setCustomerMessage(event.target.value)}
+                maxLength={2000}
+                rows={3}
+                className="mt-3 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+                placeholder="Ask a store question or reply about this order"
+              />
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] text-slate-400">{customerMessage.length}/2000</span>
+                <Button
+                  type="submit"
+                  loading={sendingSimulation}
+                  disabled={!customerMessage.trim()}
+                  icon={<Send size={14} />}
+                >
+                  Run conversation
+                </Button>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">AI confidence</p>
-                <p className="mt-1.5 text-xs font-medium text-slate-600">Not exposed by API</p>
+            </form>
+            {simulationNotice && (
+              <p role="status" className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                {simulationNotice}
+              </p>
+            )}
+            {simulationError && (
+              <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {simulationError}
+              </p>
+            )}
+            {conversation.length ? (
+              <div className="space-y-3">
+                {[...conversation].reverse().slice(0, 8).map((message) => (
+                  <div
+                    key={message._id}
+                    className={`rounded-xl px-3.5 py-3 ${message.direction === 'OUTBOUND' ? 'ml-6 bg-indigo-50 text-indigo-950' : 'mr-6 bg-slate-50 text-slate-800'}`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        {message.isDemoExample
+                          ? 'Preconfigured demo example'
+                          : message.direction === 'INBOUND'
+                            ? 'Customer'
+                            : 'CODGuard AI · generated, not sent'}
+                      </p>
+                      <p className="text-[10px] text-slate-400">{formatDate(message.createdAt)}</p>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-5">{message.body}</p>
+                    <div className="mt-2 flex flex-wrap gap-2 text-[10px] text-slate-500">
+                      <span>{formatLabel(message.detectedIntent)}</span>
+                      <span>{message.channel}</span>
+                      <span>{message.deliveryStatus}</span>
+                    </div>
+                    {message.citations.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {message.citations.map((citation) => (
+                          <a key={citation.url} href={citation.url} target="_blank" rel="noreferrer" className="block truncate text-[10px] font-semibold text-indigo-700 hover:text-indigo-900">
+                            {citation.title || citation.url}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5">
+                <p className="text-sm font-semibold text-slate-700">No conversation messages yet</p>
+                <p className="mt-1.5 text-xs leading-5 text-slate-500">
+                  Persisted inbound and outbound messages will appear here for this order.
+                </p>
+              </div>
+            )}
           </Card>
 
           <Card className="p-5 sm:p-6">

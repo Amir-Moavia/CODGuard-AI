@@ -39,7 +39,7 @@ CODGuard AI is structured as a **Modular Monolith** with a decoupled React SPA f
 - **External APIs:**
   - **Olostep API (`https://api.olostep.com/v1`):** Store URL discovery, crawling, and markdown scraping.
   - **LLM API:** Multilingual intent classification and grounded Q&A generation.
-  - **WhatsApp Cloud API:** Not currently wired to backend routes or frontend workflows.
+  - **WhatsApp Cloud API:** Signed inbound webhook processing is present; outbound message delivery is not implemented.
 
 ---
 
@@ -48,7 +48,7 @@ CODGuard AI is structured as a **Modular Monolith** with a decoupled React SPA f
 1. **Merchant Onboarding:** User registers/logs in → configures store name and website URL → invokes the knowledge ingestion service → it starts and polls a bounded Olostep crawl, retrieves each page, normalizes/chunks/classifies Markdown, and stores chunks in `knowledge_chunks` with the original `sourceUrl`.
 2. **Order Ingestion:** `POST /api/orders` normalizes the phone (`+923xxxxxxxxx`), upserts `Customer` within the authenticated store, records address completeness, detects same-phone duplicates and velocity, computes deterministic risk, and saves the `Order` as `PENDING_VERIFICATION` with an initial audit entry. Demo orders use the same assessment flow. Customer outreach is Phase 6 work.
 3. **Customer Interaction:** The backend accepts a customer message at `POST /api/orders/:orderId/conversation` → `LLMService` classifies intent → `OrderWorkflowService` updates order state or queries `KnowledgeRetrievalService` to create a grounded reply with citations. The frontend does not submit messages or call the LLM.
-4. **Merchant Review:** The frontend queries orders filtered to `NEEDS_HUMAN_REVIEW`; the merchant can use the supported order-status endpoint to confirm or cancel. There is no conversation-history read API or follow-up worker endpoint in the current application.
+4. **Merchant Review:** The frontend queries orders filtered to `NEEDS_HUMAN_REVIEW`; the merchant can confirm, cancel, or return an order to AI follow-up. Conversation history is available through a store-scoped read API. Follow-up scheduling records pending work but does not deliver messages.
 
 ---
 
@@ -267,7 +267,7 @@ The classifier returns strict JSON containing `intent`, `confidence`, `extracted
 
 Only validated backend workflow branches can update order state; the LLM cannot write to MongoDB or choose status updates directly. Unexpected internal errors are returned through a sanitized conversation error response. Knowledge results and order/message history remain store-scoped.
 
-The `ConversationMessage` schema adds `API` as a channel and `RECEIVED`/`GENERATED` delivery states to distinguish the Phase 5 processing API from Phase 6 transports. No WhatsApp Cloud API, simulator provider, webhook, or background sender is included. Generated replies remain unsent until a later transport phase.
+The `ConversationMessage` schema uses `RECEIVED` for inbound messages and `GENERATED` for replies that have not been transmitted. `SENT` is never assigned merely because a reply was generated.
 
 ---
 
@@ -276,23 +276,26 @@ The `ConversationMessage` schema adds `API` as a channel and `RECEIVED`/`GENERAT
 - **Provider Pattern (`WhatsappProvider`):**
   - `CloudApiProvider`: Calls `POST https://graph.facebook.com/v21.0/{PHONE_NUMBER_ID}/messages` (`type: "template"` for initial outreach outside 24h window; `type: "text"` inside 24h window).
   - `SimulatorProvider`: Persists outbound messages and accepts simulated inbound replies via `/api/orders/:id/simulate-reply`, running the exact same AI & workflow pipeline.
-- **Webhook Security:** `POST /api/webhooks/whatsapp` verifies `X-Hub-Signature-256` using HMAC-SHA256 with `WHATSAPP_APP_SECRET`, responds `200 OK` immediately, and deduplicates on `whatsappMessageId`.
+- **Webhook Security:** `POST /api/whatsapp/webhook` requires `WHATSAPP_APP_SECRET`, verifies `X-Hub-Signature-256` (HMAC-SHA256) against the original raw request body using timing-safe comparison, and fails closed on missing/invalid signatures. The receiving `metadata.phone_number_id` must map to exactly one store. Sender matching is normalized and store-scoped; multiple active orders are rejected as ambiguous.
+- **Outbound Limitation:** The webhook runs the conversation workflow and persists a generated reply, but does not call the WhatsApp Graph API. Cloud credentials do not enable sending in this implementation.
 
 ---
 
 ## 11. Risk Assessment Engine (Deterministic)
 
-Scores are the sum of triggered rules, capped at `100` (`0–34: LOW`, `35–69: MEDIUM`, `70–100: HIGH`). Each triggered rule is saved in `Order.riskAssessment.reasons` as `{ code, message, points }`; the assessment also stores `score`, `level`, `isDuplicate`, and `duplicateOfOrderId`.
+Scores are the sum of triggered rules, capped at `100` (`0–34: LOW`, `35–69: MEDIUM`, `70–100: HIGH`). Each triggered rule is saved in `Order.riskAssessment.reasons` as `{ code, message, points }`; the assessment also stores `score`, `level`, `recommendedAction`, `isDuplicate`, and `duplicateOfOrderId`. The score is deterministic decision support, not a machine-learning fraud verdict.
 Stable reason codes are `INVALID_PHONE`, `INCOMPLETE_ADDRESS`, `HIGH_VALUE_COD`, `DUPLICATE_ORDER`, `ORDER_VELOCITY`, and `CUSTOMER_RTO_HISTORY`.
 
 - **Invalid/Non-PK Phone Format:** `+40`. Normal `POST /api/orders` input remains rejected by Phase 3 validation before persistence; this rule can score legacy or alternate-source records.
 - **Incomplete Address:** `+25` when the existing `validateAddressCompleteness()` utility marks the address incomplete (including a raw address shorter than 15 trimmed characters). The current schema has no separate house-number or sector fields.
 - **High-Value COD:** `+20` when `totalAmountPKR >= store.settings.highValueThresholdPKR`; the store setting defaults to PKR `15,000`.
 - **Duplicate Order:** `+35` when a prior order in the same store and configured `duplicateWindowHours` has the same normalized phone and either the same normalized raw address or the same normalized item-name/quantity signature. Text comparison trims, lowercases, and collapses whitespace; item order does not affect the signature. The most recent matching order is saved as `duplicateOfOrderId`. The candidate search is sorted newest-first and bounded to 1,000 records.
-- **Velocity Spike:** `+25` when at least three orders, including the incoming candidate, share the phone within the configured window. The same store `duplicateWindowHours` setting is used (default 24 hours); only the two previous records needed to reach the threshold are fetched.
+- **Velocity Spike:** `+25` when at least three orders, including the incoming candidate, share the phone within the configured window. The same store `duplicateWindowHours` setting is used (default 24 hours); only the two previous records needed to reach the threshold are fetched. A direct duplicate match takes precedence, so the same recent-order evidence is not also scored as velocity.
 - **Customer Historical RTO:** `+30` when the associated customer has `rtoCount >= 1`.
 
 Both detection queries always include the authenticated `storeId`, normalized phone, and a `createdAt` time bound. They use the existing `{ storeId: 1, phoneNormalized: 1, createdAt: -1 }` index; no additional index was required. Duplicate matches are flagged and scored, not rejected. Risk is calculated in the shared order creation transaction before persistence, including demo seeding. Existing orders are not backfilled or recalculated. Because the schema defaults risk to score `0` and level `LOW`, legacy unassessed orders cannot be distinguished from genuinely low-risk orders without an explicit future migration/schema decision.
+
+The recommendation is based on the final band: low risk proceeds through standard verification (checking any individual signal), medium risk calls for reviewing flagged details before dispatch, and high risk calls for pausing dispatch for manual verification. Cancellation counts are not treated as delivery refusals because the current data does not distinguish customer refusals from other cancellations. No per-customer order-value baseline is currently stored or configured, so an unusual-value-versus-history rule is not scored. The engine is not an ML fraud detector.
 
 The duplicate scan reads at most the 1,000 most recent candidates for a phone/window; a qualifying match older than that bound could be missed in an extreme-volume window, although velocity remains detectable.
 
@@ -306,12 +309,12 @@ The original records have no marker showing which RTO orders, if any, may alread
 
 ---
 
-## 12. Follow-Up Mechanism
+## 12. Follow-Up Scheduling
 
-- `followUpWorker.js` runs every 60 seconds (configurable).
-- Queries orders with `verificationStatus` in `['AWAITING_REPLY', 'CLARIFICATION_NEEDED']` and `nextFollowUpAt <= new Date()`.
-- If `followUpCount < store.settings.maxFollowUps`: sends reminder message, increments `followUpCount`, schedules next `nextFollowUpAt`.
-- Else: updates `verificationStatus` to `UNREACHABLE` and logs audit entry.
+- `POST /api/orders/follow-ups/run` manually schedules due-eligible orders; there is no cron/worker that invokes it automatically.
+- Scheduling atomically changes `followUpStatus` from `NOT_SCHEDULED` to `PENDING`, sets `nextFollowUpAt`, and appends an audit entry. Existing records without the new status are handled as unscheduled.
+- Scheduling does not increment `followUpCount`; that count is reserved for actual attempts.
+- There is no outbound follow-up delivery provider/worker. `ATTEMPTED`, `SENT`, and `FAILED` states exist for future delivery integration but are not claimed or set by this scheduler.
 
 ---
 

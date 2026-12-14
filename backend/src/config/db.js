@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { env } from './env.js';
 
 /**
- * Connect to MongoDB Atlas using Mongoose.
+ * Connect to the validated MongoDB target using Mongoose.
  * Returns false if MONGO_URI is not configured yet so the server can still
  * report degraded health or run unit tests without crashing.
  */

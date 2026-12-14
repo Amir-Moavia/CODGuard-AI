@@ -2,7 +2,10 @@ import { AppError } from '../middleware/errorHandler.js';
 import {
   createOrder,
   getOrderById,
+  getDashboardSummary,
   listOrders,
+  runFollowUpCycle,
+  bulkUpdateOrderStatus,
   seedDemoOrders,
   updateOrderStatus,
 } from '../services/orderService.js';
@@ -32,6 +35,18 @@ export async function seedStoreDemoOrders(req, res, next) {
 
     const result = await seedDemoOrders({ storeId: req.storeId });
     return res.status(result.createdCount > 0 ? 201 : 200).json(result);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function getStoreDashboard(req, res, next) {
+  try {
+    if (!req.storeId) {
+      throw new AppError('Store not found for authenticated user', 404, 'STORE_NOT_FOUND');
+    }
+    const summary = await getDashboardSummary({ storeId: req.storeId });
+    return res.json(summary);
   } catch (error) {
     return next(error);
   }
@@ -72,6 +87,35 @@ export async function patchStoreOrderStatus(req, res, next) {
       actor,
     });
     return res.json({ order });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function runStoreFollowUps(req, res, next) {
+  try {
+    if (!req.storeId) {
+      throw new AppError('Store not found for authenticated user', 404, 'STORE_NOT_FOUND');
+    }
+    const result = await runFollowUpCycle({ storeId: req.storeId });
+    return res.json(result);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function bulkStoreOrderStatus(req, res, next) {
+  try {
+    if (!req.storeId) {
+      throw new AppError('Store not found for authenticated user', 404, 'STORE_NOT_FOUND');
+    }
+    const result = await bulkUpdateOrderStatus({
+      storeId: req.storeId,
+      orderIds: req.body.orderIds,
+      status: req.body.status,
+      actor: req.user?._id?.toString() || 'MERCHANT',
+    });
+    return res.json(result);
   } catch (error) {
     return next(error);
   }

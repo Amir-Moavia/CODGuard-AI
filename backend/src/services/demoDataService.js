@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { env } from '../config/env.js';
+import { env, isLocalDemoMongoUri } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { ConversationMessage } from '../models/ConversationMessage.js';
 import { KnowledgeChunk } from '../models/KnowledgeChunk.js';
@@ -39,6 +39,13 @@ export async function ensureDemoData({ storeId } = {}) {
   }
   if (env.DEMO_MODE !== 'true') {
     throw new AppError('Demo mode is not enabled', 404, 'DEMO_NOT_AVAILABLE');
+  }
+  if (!isLocalDemoMongoUri(env.MONGO_URI)) {
+    throw new AppError(
+      'Demo data requires the isolated local codguard_demo database',
+      403,
+      'DEMO_DATABASE_NOT_ISOLATED'
+    );
   }
   if (!mongoose.isValidObjectId(storeId)) {
     throw new AppError('Demo storeId is invalid', 400, 'INVALID_DEMO_STORE');
@@ -82,6 +89,7 @@ export async function ensureDemoData({ storeId } = {}) {
           deliveryStatus: 'RECEIVED',
           body: inboundBody,
           detectedIntent: index === 3 ? 'UNCERTAIN' : ['DELIVERY_POLICY', 'RETURN_POLICY', 'DELIVERY_POLICY', 'UNCERTAIN'][index],
+          isDemoExample: true,
         },
         {
           orderId,
@@ -91,9 +99,22 @@ export async function ensureDemoData({ storeId } = {}) {
           deliveryStatus: 'GENERATED',
           body: outboundBody,
           detectedIntent: index === 3 ? 'UNCERTAIN' : ['DELIVERY_POLICY', 'RETURN_POLICY', 'DELIVERY_POLICY', 'UNCERTAIN'][index],
+          isDemoExample: true,
           citations: index === 3 ? [] : [{ title: DEMO_KNOWLEDGE[index === 1 ? 1 : 0].title, url: DEMO_KNOWLEDGE[index === 1 ? 1 : 0].sourceUrl }],
         },
       ]);
+    } else {
+      await ConversationMessage.updateMany(
+        {
+          orderId,
+          storeId: validatedStoreId,
+          $or: [
+            { direction: 'INBOUND', body: inboundBody },
+            { direction: 'OUTBOUND', body: outboundBody },
+          ],
+        },
+        { $set: { isDemoExample: true } }
+      );
     }
   }
 

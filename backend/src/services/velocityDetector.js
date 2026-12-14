@@ -3,8 +3,9 @@ import { AppError } from '../middleware/errorHandler.js';
 import { Order } from '../models/Order.js';
 import { normalizePakistaniPhoneNumber } from '../utils/phoneNormalizer.js';
 import { DEFAULT_DUPLICATE_WINDOW_HOURS } from './duplicateDetector.js';
+import { DEFAULT_VELOCITY_ORDER_THRESHOLD } from './riskEngine.js';
 
-export const VELOCITY_ORDER_THRESHOLD = 3;
+export const VELOCITY_ORDER_THRESHOLD = DEFAULT_VELOCITY_ORDER_THRESHOLD;
 const MAX_PREVIOUS_ORDERS_NEEDED = VELOCITY_ORDER_THRESHOLD - 1;
 
 function validateStoreId(storeId) {

@@ -94,6 +94,7 @@ export interface Order {
     reasons: Array<{ code: string; message: string; points: number }>;
     isDuplicate: boolean;
     duplicateOfOrderId: string | null;
+    recommendedAction?: string;
   };
   verificationStatus: VerificationStatus;
   followUpCount: number;
